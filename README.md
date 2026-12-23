@@ -34,7 +34,7 @@ with a key; the free limits make it slow.
    *meaning*, which catches conditions described in other words.
 2. **AI, one call.** Qwen 3.8 27B on Groq gets the note and 32 candidates and can only pick from
    that list. It asks for a second search only when nothing fits.
-3. **Check.** The page says whether the two methods agree. A quote is shown only if it is really
+3. **Check.** The page says, in plain words, whether both methods gave the same answer. A quote is shown only if it is really
    in the note.
 
 If the AI is slow, wrong, out of quota or switched off, the search answer is returned.

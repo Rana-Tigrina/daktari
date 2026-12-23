@@ -1,6 +1,8 @@
 """One note in, one explained answer out. Shared by the website and the command line."""
 from __future__ import annotations
 
+import re
+
 from . import offline
 from .llm import AIUnavailable, GroqCoder
 from .mms import MMS
@@ -15,6 +17,14 @@ def category(code: str) -> str:
     return code.split(".", 1)[0]
 
 
+def unescape(text: str) -> str:
+    """Notes copied out of JSON or logs carry line breaks as the two characters \\n. Without
+    real lines, the search cannot see where the assessment or the plan starts."""
+    if "\n" in text.strip():
+        return text
+    return re.sub(r"(?:\\r)?\\n", "\n", text).replace('\\"', '"')
+
+
 class Service:
     def __init__(self):
         self.mms = MMS()
@@ -23,6 +33,7 @@ class Service:
         load_synonyms()
 
     def code(self, text: str, use_ai: bool = False, who: str = "cli", guard=None) -> dict:
+        text = unescape(text)
         base = [c for c, _ in offline.rank(self.mms, self.retriever, text, 3)]
         codes, found, notice = base, None, None
         if use_ai:
@@ -43,18 +54,25 @@ class Service:
             "codes": [self._describe(c, text) for c in codes],
         }
 
-    @staticmethod
-    def _check(codes: list[str], base: list[str], found: dict | None) -> tuple[str, str]:
-        """How much checking the first code needs. Nothing here is ever "no need to check"."""
+    def _check(self, codes: list[str], base: list[str], found: dict | None) -> tuple[str, str]:
+        """How much checking the first code needs, in words for someone who has never heard of
+        the two methods behind it. Nothing here is ever "no need to check"."""
         if not codes:
-            return "none", "Nothing in this note matched an ICD-11 term."
+            return "none", "Add the diagnosis or main complaint to the note and try again."
         if not found:
-            return "review", "Matched by word search only. Read the alternatives before using a code."
-        if codes[0] == (base or [None])[0] and found["evidence"]:
-            return "agree", "The AI and the word search chose this code separately, and the quote is in the note."
-        if base and category(codes[0]) == category(base[0]):
-            return "detail", f"Both methods agree on the condition but not the detail. Word search chose {base[0]}."
-        return "review", "The AI and the word search disagree. Check this one closely."
+            return "search", ("This code was found by comparing the note with WHO's own terms, without AI. "
+                              "Compare it with the other possibilities before you use it.")
+        if not base or codes[0] == base[0]:
+            if base and found["evidence"]:
+                return "agree", ("We checked the note in two different ways and got this code both times. "
+                                 "A trained coder should still confirm it.")
+            return "review", "We could not point to the words in the note that support this code. Read the note again before you use it."
+        other = f"{base[0]} ({self.mms.title(base[0])})"
+        if category(codes[0]) == category(base[0]):
+            return "detail", ("We checked the note in two different ways. Both found the same condition, but a "
+                              f"different type of it. The other answer was {other}. Use the one your note supports.")
+        return "review", ("We checked the note in two different ways and got different conditions. "
+                          f"The other answer was {other}. Read the note again before you choose.")
 
     def _describe(self, code: str, text: str) -> dict:
         r = self.mms.by_code[code]
