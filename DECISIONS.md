@@ -1,0 +1,72 @@
+# Decisions
+
+Each entry: what was decided, the options, and what settled it. All 2026-12-23.
+
+## D1. A fresh project
+Only the code, data and scripts still in use were carried over from an earlier version. Docker,
+the budget guard for paid models and old result logs were left behind.
+
+## D2. One AI call per note
+- **Before:** two full runs of extract-then-choose, about four calls a note, on a paid model.
+- **Limits:** Groq's rate-limit page lists about 10 requests a minute, 100 a day, 8K tokens a
+  minute and 200K a day for `qwen/qwen3.8-27b`. Four calls a note would serve 25 notes a day.
+- **Chosen:** one call that picks from 32 search candidates, and a second only when the model says
+  none fits. The prompt is capped so a typical note stays well under the per-minute limit.
+- **Cost of this:** the second opinion is gone. Agreement with the search engine replaces it as
+  the "how much should I check this" signal. That signal is **not yet measured**.
+- **Risk:** the model is marked Preview and can be withdrawn. `GROQ_MODEL` switches it.
+
+## D3. A better engine without AI, since most traffic may use it
+- **Seen in the misses (dev and v1 only):** specific codes beat the plain one ("gastritis" gave
+  "chronic atrophic gastritis"); French and Portuguese function words matched noise; long synonym
+  lists diluted an exact match.
+- **Changes:** score each WHO term by itself with a coverage penalty; stop words for the other
+  languages; plan text counts less; more abbreviations and everyday phrases; six-letter word
+  openings as extra tokens, which link cognates across languages.
+- **Measured, top-1 / top-3:**
+
+| | dev | v1 (audited) | v2 (held out) |
+|---|---|---|---|
+| before | 0.500 / 0.717 | 0.368 / 0.500 | 0.344 / 0.464 |
+| after | 0.700 / 0.867 | 0.579 / 0.728 | 0.520 / 0.680 |
+
+- **Word openings compared at 0, 5, 6 and 7 letters:** best tuning score 0.655, 0.652, 0.692, 0.681.
+- **Honesty about v2:** settings were chosen on dev and v1. v2 was scored after they were frozen,
+  and again after adding four Swahili body-part words, with the same result. Its individual
+  misses were not read. Some phrases were added because of misses in dev and v1, so those two
+  sets flatter the engine.
+
+## D4. A prebuilt index
+Building at start-up took about 6 s and 400 MB. Loading `data/index.npz` takes about 1 s and
+250 MB, which matters because a serverless site starts cold often.
+
+## D5. Guardrails for a public site with one free key
+- Limits per visitor and for everyone, counted in Redis when present and in memory otherwise.
+- The key belongs on Groq's free plan, so abuse ends in refusals and not a bill.
+- Every AI failure returns the search answer.
+- The model can only return codes it was offered, and its quote must be found in the note, so a
+  note that tries to give it instructions cannot put free text in the code field.
+- Uploads are identified by content, with limits on size, pages and unpacked XML.
+
+## D6. The visitor sees the text before it is coded
+An upload fills the note box and does not submit. People can remove identifiers first, and AI
+can be switched off, which keeps the note on this server.
+
+## D7. Embeddings, blended into the word search
+- **Why:** word search misses a condition described in other words.
+- **Options:** multilingual-e5-small (118 MB, published retrieval score 50.9), Bekko a25m (199 MB,
+  57.5), Granite 97M R2 (98 MB, 59.6). The scores come from the Bekko paper and the Granite model
+  card. Only Granite was tested here: smallest, highest score, Apache 2.0.
+- **Measured on tuning notes (dev / v1 top-1):** word search 0.70 / 0.58; embeddings alone, best
+  variant 0.43 / 0.36; blended 0.77 / 0.63. So embeddings support the word search, not replace it.
+- **Chosen blend:** whole note 0.15, best sentence 0.30, word search 1. Embedding only the stated
+  diagnosis added nothing on top.
+- **Held out (v2), scored once with the blend frozen:** top-1 0.520 to 0.568, top-3 0.680 to 0.704.
+  Seven notes became right and one became wrong. English gained most (0.529 to 0.608); other
+  languages moved little (0.514 to 0.541), which was not what we expected.
+  Similarities between right and wrong matches across languages are close in this model.
+- **AI candidate list:** the right code is on it for 86% of v2 notes, up from 82%.
+- **In the app** the same sets score 0.750, 0.596 and 0.568. Batches differ from the experiment,
+  and this 8-bit model's output shifts slightly with batch make-up. Those are the README numbers.
+- **Cost:** about 0.45 s a note on one CPU thread, 730 MB of memory, 344 MB of the 500 MB
+  function limit. Measured on an ARM Mac; not yet checked on Vercel's x86 servers.
