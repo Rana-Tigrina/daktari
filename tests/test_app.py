@@ -191,3 +191,19 @@ def test_meaning_search_links_languages():
 def test_word_search_works_without_the_model(client, monkeypatch):
     monkeypatch.setattr(svc.retriever, "semantic", None)
     assert post(client).json()["codes"][0]["code"].startswith("GC00")
+
+
+def test_escaped_line_breaks_are_read_as_lines(client):
+    broken = json.dumps(NOTE)[1:-1]
+    assert "\\n" in broken and post(client, broken).json()["codes"] == post(client).json()["codes"]
+
+
+def test_check_messages_name_the_other_answer(client, monkeypatch):
+    cands = candidates(svc.mms, svc.retriever, NOTE)
+    base = post(client).json()["codes"][0]["code"]
+    sibling = next(c for c in cands if c != base and c[:4] == base[:4])
+    other = next(c for c in cands if c[:4] != base[:4])
+    for code, check in ((sibling, "detail"), (other, "review")):
+        monkeypatch.setattr(svc, "ai", fake([ans([code])]))
+        r = post(client, ai=True).json()
+        assert r["check"] == check and base in r["why"] and svc.mms.title(base) in r["why"]

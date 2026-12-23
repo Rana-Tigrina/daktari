@@ -5,7 +5,7 @@ const EXAMPLES = {
   scribe: "Doctor: What brings you in?\nPatient: My right ear has been painful for two days and I can't hear well from it.\nDoctor: Any discharge, or swimming recently?\nPatient: No swimming. I had a cold last week.\nDoctor: The eardrum is red and bulging. This is an acute middle ear infection, acute otitis media. I'll give you amoxicillin and something for the pain.",
   swahili: "Mgonjwa wa miaka 30 ana homa, kikohozi cha wiki tatu, kutokwa jasho usiku na kupungua uzito. Makohozi: AFB positive.\nUtambuzi: kifua kikuu cha mapafu.\nMpango: kuanza dawa za TB, kupima VVU.",
 };
-const CHECK = { agree: "Two methods agree", detail: "Check the detail", review: "Needs a careful check", none: "No match" };
+const CHECK = { agree: "Good match", detail: "Check the exact type", review: "Check this one carefully", search: "Compare before using", none: "No matching code found" };
 
 function el(tag, props = {}, ...kids) {
   const n = Object.assign(document.createElement(tag), props);
@@ -26,15 +26,16 @@ const link = (c, text) => el("a", { href: c.browser, target: "_blank", rel: "noo
 
 function render(r) {
   const box = $("result");
-  const check = el("p", { className: `check ${r.check}` }, el("b", { textContent: CHECK[r.check] }), r.why);
-  const notice = r.notice ? el("p", { className: "notice", textContent: `${r.notice} This answer is from word search, without AI.` }) : null;
+  const notice = r.notice ? el("p", { className: "notice", textContent: `${r.notice} This answer was made without AI.` }) : null;
+  const check = el("p", { className: `check ${r.check}` }, el("b", { textContent: CHECK[r.check] }), r.codes.length ? null : r.why);
   if (!r.codes.length) { box.replaceChildren(check, ...(notice ? [notice] : [])); return; }
+  const advice = el("div", { className: "others" }, el("h2", { textContent: "Before you use this code" }), el("p", { className: "advice", textContent: r.why }));
   const [top, ...rest] = r.codes;
   const facts = el("dl");
   const fact = (k, v) => facts.append(el("dt", { textContent: k }), el("dd", {}, v));
   if (r.evidence) fact("From the note", el("mark", { textContent: r.evidence }));
-  if (r.diagnosis) fact("Read by the AI as", r.diagnosis);
-  if (top.matched) fact("Closest WHO term", top.matched);
+  if (r.diagnosis) fact("Condition the AI found", r.diagnosis);
+  if (top.matched) fact("Matching WHO term", top.matched);
   fact("Reference", link(top, "Open in the WHO browser"));
   const others = rest.length ? el("div", { className: "others" }, el("h2", { textContent: "Other possibilities" }),
     el("ul", {}, ...rest.map((c) => el("li", {}, el("b", { textContent: c.code }), link(c, c.title), copyButton(c.code))))) : null;
@@ -42,7 +43,7 @@ function render(r) {
     el("div", { className: "top" }, el("div", { className: "code", textContent: top.code }), copyButton(top.code)),
     el("p", { className: "title", textContent: top.title }),
     top.path.length ? el("p", { className: "path", textContent: top.path.join(" › ") }) : null,
-    check, facts, others, notice].filter(Boolean));
+    check, facts, others, advice, notice].filter(Boolean));
 }
 
 async function api(path, options) {
@@ -75,18 +76,38 @@ for (const type of ["dragover", "dragleave", "drop"]) $("drop").addEventListener
   if (type === "drop" && e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]);
 });
 for (const b of document.querySelectorAll("[data-ex]")) b.onclick = () => { $("text").value = EXAMPLES[b.dataset.ex]; count(); $("error").textContent = ""; };
+// The server gives no progress figures, so the bar shows activity and not a percentage.
+function loading() {
+  const text = el("p", { textContent: "Reading your note" });
+  const bar = el("div", { className: "progress" }, el("span"));
+  bar.setAttribute("role", "progressbar");
+  bar.setAttribute("aria-label", "Finding codes");
+  $("result").replaceChildren(el("div", { className: "loading" }, text, bar));
+  const timers = [setTimeout(() => (text.textContent = "Finding the ICD-11 codes that fit"), 1500),
+    setTimeout(() => (text.textContent = "Still working. This can take a few more seconds"), 8000)];
+  return () => timers.forEach(clearTimeout);
+}
+
 $("form").onsubmit = async (e) => {
   e.preventDefault();
+  if ($("go").disabled) return;
   $("error").textContent = "";
   if ($("text").value.trim().length < 8) { $("error").textContent = "Paste a note or upload a file first."; $("text").focus(); return; }
-  $("go").disabled = true; $("go").textContent = "Reading note"; $("result").classList.add("busy");
+  const before = [...$("result").childNodes];
+  $("go").disabled = true; $("go").textContent = "Finding codes";
+  const stop = loading();
+  if (matchMedia("(max-width: 820px)").matches) $("result").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   try {
     render(await api("/api/code", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: $("text").value, ai: $("ai").checked && !$("ai").disabled }) }));
-    if (matchMedia("(max-width: 820px)").matches) $("result").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  } catch (err) { $("error").textContent = err.message; }
-  $("go").disabled = false; $("go").textContent = "Find codes"; $("result").classList.remove("busy");
+  } catch (err) {
+    $("result").replaceChildren(...before);
+    $("error").textContent = err.message;
+    $("error").scrollIntoView({ block: "nearest" });
+  }
+  stop();
+  $("go").disabled = false; $("go").textContent = "Find codes";
 };
 api("/api/status").then((s) => {
-  if (!s.ai) { $("ai").checked = false; $("ai").disabled = true; $("aihint").textContent = "Not available right now. Word search still works, and the note stays on this server."; }
+  if (!s.ai) { $("ai").checked = false; $("ai").disabled = true; $("aihint").textContent = "Not available right now. You can still get codes without it, and the note stays on this server."; }
 }).catch(() => {});
