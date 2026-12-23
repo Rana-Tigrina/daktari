@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daktari: ICD-11 codes from clinic notes</title>
+<meta name="description" content="Paste or upload a clinic note and get ICD-11 codes, with the reason for each.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <p class="brand">Daktari</p>
+  <a href="https://github.com/Rana-Tigrina/daktari">Source and accuracy</a>
+</header>
+<main>
+  <section class="note" aria-labelledby="h">
+    <h1 id="h">Turn a clinic note into ICD-11 codes</h1>
+    <p class="lede">SOAP notes, shorthand or scribe transcripts. Remove names and ID numbers first.</p>
+    <form id="form">
+      <label for="text">Visit note</label>
+      <div class="field" id="drop">
+        <textarea id="text" spellcheck="false" maxlength="12000" placeholder="Paste a note, or drop a file here"></textarea>
+        <div class="bar">
+          <button type="button" class="quiet" id="pick">Upload a file</button>
+          <input type="file" id="file" accept=".txt,.md,.docx,.pdf" hidden>
+          <span class="hint">.txt, .docx or .pdf, up to 3 MB</span>
+          <span class="count" id="count"></span>
+        </div>
+      </div>
+      <p class="examples">Try an example: <button type="button" data-ex="soap">SOAP note</button> <button type="button" data-ex="scribe">Scribe transcript</button> <button type="button" data-ex="swahili">Swahili</button></p>
+      <label class="switch"><input type="checkbox" id="ai" checked> <span><b>Use AI</b> <span id="aihint">Sends the note to Groq in the US. Turn it off to keep the note on this server.</span></span></label>
+      <button class="go" id="go">Find codes</button>
+      <p class="error" id="error" role="alert"></p>
+    </form>
+  </section>
+  <section class="result" id="result" aria-live="polite" aria-label="Codes">
+    <div class="empty"><p>Codes appear here, best match first, with the WHO wording each one matched.</p></div>
+  </section>
+</main>
+<footer>
+  <p>For learning and drafting. Not medical advice, and not ready to put on a claim without a trained coder checking it. Notes are not saved by this site.</p>
+  <p>International Classification of Diseases, Eleventh Revision (ICD-11), World Health Organization (WHO) 2019, <a href="https://icd.who.int/browse11">icd.who.int/browse11</a>. Licensed under <a href="https://creativecommons.org/licenses/by-nd/3.0/igo/">CC BY-ND 3.0 IGO</a>. WHO does not endorse this site.</p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
