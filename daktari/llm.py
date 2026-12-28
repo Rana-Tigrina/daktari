@@ -18,6 +18,7 @@ import httpx
 from .mms import MMS
 from .offline import rank
 from .retrieve import Retriever, load_synonyms
+from .text import _ASSESS, _INLINE_DX, _SPOKEN_DX, drop_negated, tokens
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
 MODEL = os.environ.get("GROQ_MODEL") or "qwen/qwen3.8-27b"
@@ -62,10 +63,17 @@ class NothingFits(AIUnavailable):
 
 
 def clip(text: str, limit: int = MAX_NOTE_CHARS) -> str:
-    """Keep the start and the end: the reason for the visit and the assessment live there."""
+    """Shorten a long note: keep its start, its end, and the stated diagnosis if that sits between."""
     if len(text) <= limit:
         return text
-    return text[:limit // 2] + "\n[...]\n" + text[-limit // 2:]
+    side = limit * 2 // 5
+    room, middle = limit - 2 * side, ""
+    for rx in (_ASSESS, _INLINE_DX, _SPOKEN_DX):
+        hits = [m for m in rx.finditer(text) if side <= m.start() < len(text) - side][:3]
+        if hits:
+            middle = "\n[...]\n".join(m.group(0).strip()[:room // len(hits)] for m in hits) + "\n[...]\n"
+            break
+    return text[:side] + "\n[...]\n" + middle + text[-side:]
 
 
 def _squash(s: str) -> str:
@@ -74,11 +82,15 @@ def _squash(s: str) -> str:
 
 
 def evidence_found(evidence: str, text: str) -> bool:
-    """True only when the quote really is in the note and is long enough to mean something."""
+    """True only when the quote really is in the note, is long enough to mean something, and is
+    not something the note denies ("chest pain" out of "no chest pain")."""
     e = _squash(evidence).strip(" .,;:")
     if len(e.split()) < 2 and len(e) < 8:
         return False
-    return re.search(r"(?<!\w)" + re.escape(e) + r"(?!\w)", _squash(text)) is not None
+    if re.search(r"(?<!\w)" + re.escape(e) + r"(?!\w)", _squash(text)) is None:
+        return False
+    words = set(tokens(evidence))
+    return not words or len(words & set(tokens(drop_negated(text)))) * 2 > len(words)
 
 
 def candidates(mms: MMS, r: Retriever, text: str, terms: list[str] | None = None,

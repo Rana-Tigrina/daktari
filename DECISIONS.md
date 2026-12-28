@@ -70,3 +70,21 @@ can be switched off, which keeps the note on this server.
   and this 8-bit model's output shifts slightly with batch make-up. Those are the README numbers.
 - **Cost:** about 0.45 s a note on one CPU thread, 730 MB of memory, 344 MB of the 500 MB
   function limit. Measured on an ARM Mac; not yet checked on Vercel's x86 servers.
+
+## D8. Safe answers before better answers (28 December 2026)
+- **No code is an answer.** The search always has a best code, so "I love pizza and football" got
+  one. Scores only compare codes with each other. What separates a note from other text is how
+  close its best sentence is to any WHO term, or whether a WHO term appears in full. The cut-off
+  was chosen on dev, v1 and half of `no_condition.jsonl`. Real notes refused: 2 of 299, and
+  neither had a right answer before. Other text refused: 57 of 60.
+- **The AI's "nothing fits" is respected.** It used to be replaced by the search answer. If the
+  search does see a condition, its code is shown with a warning.
+- **Denied findings.** Rules in `daktari/negation.py`, chosen over a model because each decision
+  can be read and tested. This was expected to matter a lot and did not: right answers went from
+  186 to 186 of 299, top 3 from 232 to 235. It is kept because "Pneumonia ruled out" must not
+  become pneumonia, and because the AI's candidate list gets better (v2: 0.856 to 0.880 in the
+  first 32 hits).
+- **One dev note was lost (dev-011).** It had been right only because symptoms the note denies were
+  counted. The code was not bent to win it back.
+- **Names.** A word counts as clinical, not a name, if WHO uses it in 20 terms or more. That keeps
+  "Hodgkin Lymphoma, 45M" and removes "John Smith, 45M".

@@ -33,9 +33,11 @@ class Service:
         load_synonyms()
 
     @staticmethod
-    def for_ai(text: str) -> str:
+    def for_ai(text: str) -> dict:
         """The note as the AI company receives it: identifiers removed, long notes shortened."""
-        return clip(redact(unescape(text)))
+        clean_note = redact(unescape(text))
+        short = clip(clean_note)
+        return {"text": short, "cut": short != clean_note}
 
     def code(self, text: str, use_ai: bool = False, who: str = "cli", guard=None) -> dict:
         text = unescape(text)
@@ -54,6 +56,7 @@ class Service:
         return {
             "engine": "ai" if found else "search", "notice": notice,
             "check": check, "why": why,
+            "cut": bool(found) and self.for_ai(text)["cut"],
             "diagnosis": found["diagnosis"] if found else None,
             "evidence": found["evidence"] if found else None,
             "codes": [self._describe(c, text) for c in codes],
