@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 from . import offline
-from .llm import AIUnavailable, GroqCoder, NothingFits
+from .llm import AIUnavailable, GroqCoder, NothingFits, clip
 from .mms import MMS
 from .redact import redact
 from .retrieve import Retriever, load_synonyms
@@ -31,6 +31,11 @@ class Service:
         self.retriever = Retriever(self.mms)
         self.ai = GroqCoder(self.mms, self.retriever)
         load_synonyms()
+
+    @staticmethod
+    def for_ai(text: str) -> str:
+        """The note as the AI company receives it: identifiers removed, long notes shortened."""
+        return clip(redact(unescape(text)))
 
     def code(self, text: str, use_ai: bool = False, who: str = "cli", guard=None) -> dict:
         text = unescape(text)
