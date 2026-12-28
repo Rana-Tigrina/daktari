@@ -25,8 +25,36 @@ function copyButton(code) {
 }
 const link = (c, text) => el("a", { href: c.browser, target: "_blank", rel: "noopener noreferrer", textContent: text });
 
-// One condition: its code, how far to trust it, the words behind it, and what else it could be.
-function card(x, cut) {
+let rows = [], saved = true;   // the coder's decisions for the note on screen (review.js)
+
+// Search for a code by number or words. `use` gets the chosen one.
+function finder(label, use) {
+  const id = `find${finder.n = (finder.n || 0) + 1}`;
+  const input = el("input", { type: "search", id, maxLength: 100, autocomplete: "off" });
+  const list = el("ul"), say = el("p", { className: "hint" });
+  say.setAttribute("role", "status");
+  const go = el("button", { type: "submit", className: "quiet", textContent: "Search" });
+  const form = el("form", { className: "finder" }, el("label", { htmlFor: id, textContent: label }), el("div", {}, input, go), say, list);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    list.replaceChildren(); say.textContent = "Searching";
+    try {
+      const { codes } = await api("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q: input.value }) });
+      list.append(...codes.map((c) => choice(c, use)));
+      say.textContent = codes.length ? `${codes.length} codes` : "Nothing found. Try other words, or the start of a code.";
+    } catch (err) { say.textContent = err.message; }
+  };
+  return form;
+}
+function choice(c, use) {
+  const b = el("button", { type: "button", className: "quiet", textContent: "Use this" });
+  b.setAttribute("aria-label", `Use ${c.code} ${c.title}`);
+  b.onclick = () => use(c);
+  return el("li", {}, el("b", { textContent: c.code }), link(c, c.title), b);
+}
+
+// One condition: its code, how far to trust it, the words behind it, and the coder's decision.
+function card(x, row, cut) {
   const [top, ...rest] = x.codes;
   const facts = el("dl");
   const fact = (k, v) => facts.append(el("dt", { textContent: k }), el("dd", {}, v));
@@ -35,26 +63,94 @@ function card(x, cut) {
   if (top.matched) fact("Matching WHO term", top.matched);
   if (cut) fact("Long note", "The AI read its start, its end and the stated diagnosis, not all of it.");
   fact("Reference", link(top, "Open in the WHO browser"));
-  const others = rest.length ? el("details", {}, el("summary", { textContent: "Other possibilities" }),
-    el("ul", {}, ...rest.map((c) => el("li", {}, el("b", { textContent: c.code }), link(c, c.title), copyButton(c.code))))) : null;
-  const n = el("section", { className: "condition" },
-    el("div", { className: "top" }, el("div", { className: "code", textContent: top.code }), copyButton(top.code)),
-    el("h3", { className: "title", textContent: top.title }),
-    top.path.length ? el("p", { className: "path", textContent: top.path.join(" › ") }) : null,
-    el("p", { className: `check ${x.check}` }, el("b", { textContent: CHECK[x.check] }), x.why), facts, others);
-  n.setAttribute("aria-label", `${top.code} ${top.title}`);
+  const code = el("div", { className: "code" }), title = el("h3", { className: "title" }), was = el("p", { className: "was" });
+  const copy = el("span");
+  const buttons = {};
+  const decide = (name, text, act) => {
+    const b = buttons[name] = el("button", { type: "button", className: "quiet", textContent: text });
+    b.onclick = () => { act(); update(); };
+    return b;
+  };
+  const toggle = (decision, act) => () => (row.decision === decision ? Review.reopen(row) : act(row));
+  const use = (c) => { Review.change(row, c); more.open = false; update(); buttons.change.focus(); };
+  const more = el("details", {}, el("summary", { textContent: "Other codes for this condition" }),
+    rest.length ? el("ul", {}, ...rest.map((c) => choice(c, use))) : null, finder("Find another code", use));
+  const group = el("div", { className: "decide" },
+    decide("accepted", "Accept", toggle("accepted", (r) => Review.accept(r))),
+    decide("change", "Change", () => { more.open = true; more.querySelector("button").focus(); }),
+    decide("rejected", "Reject", toggle("rejected", (r) => Review.reject(r))));
+  group.setAttribute("role", "group");
+  const n = el("section", { className: "condition" }, el("div", { className: "top" }, code, copy), title,
+    top.path.length ? el("p", { className: "path", textContent: top.path.join(" › ") }) : null, was,
+    el("p", { className: `check ${x.check}` }, el("b", { textContent: CHECK[x.check] }), x.why), group, facts, more);
+  function update() {
+    code.textContent = row.code; title.textContent = row.title;
+    copy.replaceChildren(copyButton(row.code));
+    was.textContent = row.decision === "changed" ? `Changed by you. We suggested ${top.code} ${top.title}.` : "";
+    n.className = `condition ${row.decision}`;
+    n.setAttribute("aria-label", `${row.code} ${row.title}`);
+    group.setAttribute("aria-label", `Your decision on ${row.code}`);
+    for (const d of ["accepted", "rejected"]) buttons[d].setAttribute("aria-pressed", String(row.decision === d));
+    buttons.change.setAttribute("aria-pressed", String(row.decision === "changed"));
+    total();
+  }
+  update();
   return n;
+}
+
+// The bar under the cards: how far the coder is, and the final codes to take away.
+function total(changed = true) {
+  const { done, total: all } = Review.progress(rows), codes = Review.final(rows);
+  if (!$("done")) return;
+  if (changed) saved = !done;
+  $("done").textContent = `${done} of ${all} checked. ${codes.length ? `Final codes: ${codes.join(", ")}` : "No final codes yet."}`;
+  $("copyall").disabled = !codes.length;
+}
+function summary(added) {
+  const status = el("p", { id: "done" });
+  status.setAttribute("role", "status");
+  const copy = el("button", { type: "button", className: "quiet", id: "copyall", textContent: "Copy final codes" });
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(Review.final(rows).join("\n")); copy.textContent = "Copied"; }
+    catch { copy.textContent = "Copy failed"; }
+    setTimeout(() => (copy.textContent = "Copy final codes"), 1500);
+  };
+  const down = el("button", { type: "button", className: "quiet", id: "download", textContent: "Download as a spreadsheet file" });
+  down.onclick = () => {
+    const url = URL.createObjectURL(new Blob([Review.csv(rows)], { type: "text/csv;charset=utf-8" }));
+    el("a", { href: url, download: "daktari-codes.csv" }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saved = true;
+  };
+  const add = finder("Add a code we missed", (c) => {
+    const ok = Review.add(rows, c);
+    if (ok) {
+      const li = el("li", {}, el("b", { textContent: c.code }), link(c, c.title));
+      const undo = el("button", { type: "button", className: "quiet", textContent: "Remove" });
+      undo.setAttribute("aria-label", `Remove ${c.code}`);
+      undo.onclick = () => { rows = rows.filter((r) => !(r.decision === "added" && r.code === c.code)); li.remove(); total(); add.querySelector("input").focus(); };
+      li.append(undo); added.append(li);
+    }
+    add.querySelector("ul").replaceChildren();
+    add.querySelector("[role=status]").textContent = ok ? `Added ${c.code}` : `${c.code} is already in the list`;
+    total(); add.querySelector("input").focus();
+  });
+  return el("section", { className: "summary" }, el("h2", { textContent: "Your codes" }), added, add, status, el("div", { className: "decide" }, copy, down),
+    el("p", { className: "hint", textContent: "Your decisions stay in this page and are not sent to us. The file holds short pieces of the note, so keep it where you keep patient notes." }));
 }
 
 function render(r) {
   const box = $("result"), n = r.conditions.length;
   const notice = r.notice ? el("p", { className: "notice", textContent: n ? `${r.notice} This answer was made without AI.` : r.notice }) : null;
-  if (!n) { box.replaceChildren(...[el("p", { className: "check none" }, el("b", { textContent: CHECK.none }), r.why), notice].filter(Boolean)); return; }
-  const cards = r.conditions.map((x, i) => card(x, r.cut && !i));
-  if (n === 1) cards[0].querySelector("details")?.setAttribute("open", "");
+  rows = Review.start(r); saved = true;
   box.classList.toggle("several", n > 1);
-  box.replaceChildren(...[el("h2", { textContent: n > 1 ? `${n} conditions, main one first` : "1 condition" }), ...cards, notice].filter(Boolean));
+  if (!n) { box.replaceChildren(...[el("p", { className: "check none", tabIndex: -1 }, el("b", { textContent: CHECK.none }), r.why), notice].filter(Boolean)); box.firstChild.focus({ preventScroll: true }); return; }
+  const head = el("h2", { textContent: n > 1 ? `${n} conditions found` : "1 condition found", tabIndex: -1 });
+  box.replaceChildren(...[head, ...r.conditions.map((x, i) => card(x, rows[i], r.cut && !i)), summary(el("ul", { className: "added" })), notice].filter(Boolean));
+  total(false);
+  head.focus({ preventScroll: true });   // so that Tab goes on from the answer
 }
+addEventListener("beforeunload", (e) => { if (!saved) e.preventDefault(); });
 
 async function api(path, options) {
   let res;
@@ -107,6 +203,7 @@ $("show").onclick = async () => {
 // The server gives no progress figures, so the bar shows activity and not a percentage.
 function loading() {
   const text = el("p", { textContent: "Reading your note" });
+  text.setAttribute("role", "status");
   const bar = el("div", { className: "progress" }, el("span"));
   bar.setAttribute("role", "progressbar");
   bar.setAttribute("aria-label", "Finding codes");
@@ -122,6 +219,7 @@ $("form").onsubmit = async (e) => {
   $("error").textContent = "";
   if ($("text").value.trim().length < 8) { $("error").textContent = "Paste a note or upload a file first."; $("text").focus(); return; }
   if ($("text").value.length > MAX) { $("error").textContent = "This note is longer than 12,000 characters. Send one visit at a time."; $("text").focus(); return; }
+  if (!saved && !confirm("You have not downloaded your decisions on the last note. Go on without them?")) return;
   const before = [...$("result").childNodes];
   $("go").disabled = true; $("go").textContent = "Finding codes";
   const stop = loading();

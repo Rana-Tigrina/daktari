@@ -34,7 +34,7 @@ def _rescore(mms: MMS, hits: list[tuple[str, float]], k: int) -> list[tuple[str,
 
 def rank(mms: MMS, retriever: Retriever, text: str, k: int = 50, hits: list | None = None) -> list[tuple[str, float]]:
     """The best codes whatever the text says: the candidate list for the AI. `hits`: from look()."""
-    return _rescore(mms, hits or retriever.search(text, k=300), k)
+    return _rescore(mms, retriever.search(text, k=300) if hits is None else hits, k)
 
 
 # How sure is the search? The lead of the first code over the second and third says it best: of
@@ -108,8 +108,8 @@ def conditions(mms: MMS, retriever: Retriever, text: str, looked: tuple | None =
         if len(others) < 3:
             others += [c for c, _ in _rescore(mms, retriever.search_terms([a.clause], 20), 8)]
         out.append({"codes": others, "level": "named" if a.stated else "mentioned", "words": find.words(a, text)})
-    # With several, the note's own list says which comes first, unless the search is fairly sure.
-    if main and not (several and near and near.stated and sure == "low"):
+    # With several, the note's own list says which comes first, unless the search is sure.
+    if main and not (several and near and near.stated and sure != "high"):
         out = [main] + [x for x in out if x is not main]
     for x in out:
         x["codes"] = list(dict.fromkeys(x["codes"]))[:3]

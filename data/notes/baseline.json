@@ -1,8 +1,8 @@
 {
  "dev": {
   "notes": 60,
-  "first": 43,
-  "top3": 56,
+  "first": 42,
+  "top3": 55,
   "listed": 60,
   "no_code": 0,
   "sure": 28,
@@ -25,8 +25,8 @@
  },
  "synth_v2": {
   "notes": 125,
-  "first": 72,
-  "top3": 92,
+  "first": 71,
+  "top3": 91,
   "listed": 111,
   "no_code": 1,
   "sure": 44,

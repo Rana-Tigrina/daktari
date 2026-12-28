@@ -26,13 +26,13 @@ Before this, the app gave one main code, which found 24% of the conditions in th
 
 | Notes | First code right (likely range) | Right code in top 3 |
 |---|---|---|
-| Clinic notes, 60, English | 72% (59% to 81%) | 93% |
+| Clinic notes, 60, English | 70% (57% to 80%) | 92% |
 | Synthetic v1, 114, 8 languages | 59% (50% to 67%) | 76% |
-| Synthetic v2, 125, 8 languages, held out | 58% (49% to 66%) | 74% |
+| Synthetic v2, 125, 8 languages, held out | 57% (48% to 65%) | 73% |
 | **Fresh, 72, 8 languages, written last and never tuned on** | **39%** (28% to 50%) | **57%** |
 | Text with no illness in it, 60 | 95% correctly get no code | |
 
-The range is the 95% margin of error: on 125 notes, "58%" cannot be told apart from 50% or 66%.
+The range is the 95% margin of error: on 125 notes, "57%" cannot be told apart from 49% or 65%.
 **Fresh is the hard test**: rare conditions, drawn at random, two notes in three not in English.
 **The unseen half of the first table is the everyday test.** Both were written by an AI model, not by a
 clinic. `python scripts/coder_check.py make` prepares 50 of these notes for a trained coder to check.
@@ -50,7 +50,7 @@ fitted on (v2 and fresh):
 | Only a guess | 27% (15 of 56) |
 
 A condition from the note's own list says "Named in the note": right 37 of 46 times on the unseen
-everyday notes, but only 5 of 18 times on the rare ones. "Mentioned in passing": 16 of 25.
+everyday notes, but only 4 of 18 times on the rare ones. "Mentioned in passing": 16 of 25.
 
 GitHub reruns the tests and these numbers on every push (`.github/workflows/checks.yml`) and
 shows a red cross if a set loses more than two right answers.
@@ -80,6 +80,11 @@ shows how often "Both methods agree" is right. Add `--model openai/gpt-oss-120b`
 4. **Check.** For each condition the page says, in plain words, whether both methods gave the same
    answer. A quote is shown only if it is really in the note.
 
+5. **The coder decides.** Each condition has Accept, Change and Reject, a search for another code, and a
+   box for codes the app missed. The final codes can be copied or downloaded as a spreadsheet file, with
+   what was suggested beside what was chosen. Decisions stay in the page and are never sent. All of it
+   works with the keyboard alone.
+
 If the AI is slow, out of quota or switched off, the search answer is returned. If the AI says that
 nothing fits, the page says so.
 
@@ -89,6 +94,7 @@ nothing fits, the page says so.
 python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m uvicorn app:app --reload     # http://localhost:8000
 .venv/bin/python -m pytest -q
+node --test tests/review.test.mjs                # the page's own logic; needs Node 20 or later, no packages
 .venv/bin/python -m daktari notes.jsonl codes.jsonl   # a whole file; add --ai to use Groq
 ```
 
@@ -126,6 +132,7 @@ For AI, copy `.env.example` to `.env` and paste your key after `GROQ_API_KEY=`. 
 | `data/index.npz`, `data/semantic.npz` | built from the above by `python -m daktari.index` and `python -m daktari.semantic` |
 | `data/model/` | embedding model, 123 MB ([NOTICE.md](NOTICE.md)) |
 | `data/notes/` | labelled test notes |
+| `web/review.js` | what the coder decided, and the download |
 | `scripts/` | evaluation, tuning, and how the data was made |
 
 Known gaps: Hindi and Swahili have no WHO translation here, so they rely on a small glossary and
