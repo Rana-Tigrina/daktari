@@ -6,7 +6,7 @@
 
 It stops when Groq's limit is reached and goes on where it stopped when you run it again, so on
 the free plan you run the same line once a day until it says it is done. Results go to
-results/ai-MODEL.jsonl: note ids, codes, tokens and seconds, never the text of a note.
+results/ai-conditions-MODEL.jsonl: note ids, codes, tokens and seconds, never the text of a note.
 """
 from __future__ import annotations
 
@@ -112,7 +112,7 @@ def main() -> None:
     ap.add_argument("--pause", type=float, default=15, help="seconds between notes; 0 on a paid plan")
     ap.add_argument("--report", action="store_true")
     a = ap.parse_args()
-    out = ROOT / "results" / f"ai-{a.model.replace('/', '-')}.jsonl"
+    out = ROOT / "results" / f"ai-conditions-{a.model.replace('/', '-')}.jsonl"
     sets = {n: load(n)[:a.limit] for n in a.sets}
     if not a.report:
         out.parent.mkdir(exist_ok=True)
