@@ -54,6 +54,13 @@ class AIUnavailable(Exception):
         self.reason, self.retry_after = reason, retry_after
 
 
+class NothingFits(AIUnavailable):
+    """The AI read the note and says no code fits. An answer, not a failure."""
+
+    def __init__(self):
+        super().__init__("The AI read the text and found no code that fits.")
+
+
 def clip(text: str, limit: int = MAX_NOTE_CHARS) -> str:
     """Keep the start and the end: the reason for the visit and the assessment live there."""
     if len(text) <= limit:
@@ -169,7 +176,7 @@ class GroqCoder:
                 except AIUnavailable:
                     pass  # the first answer, if there was one, still stands
         if not picked:
-            raise AIUnavailable("The AI found no matching code.")
+            raise NothingFits()
         quote = str(out.get("evidence") or "")[:300]
         return {"codes": picked[:3], "diagnosis": str(out.get("diagnosis") or "")[:200],
                 "evidence": quote if evidence_found(quote, text) else None}

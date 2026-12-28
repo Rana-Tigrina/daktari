@@ -15,8 +15,6 @@ from .retrieve import Retriever
 PRIOR_CHAPTER = {"26": 0.3, "23": 0.5, "21": 0.85, "24": 0.85}
 PRIOR_OTHER_SPECIFIED = 0.6
 
-FALLBACK = ["CA07.0", "1A40.Z", "GC08.Z"]  # only if retrieval returns nothing (empty note)
-
 
 def prior(mms: MMS, code: str) -> float:
     r = mms.by_code[code]
@@ -26,12 +24,16 @@ def prior(mms: MMS, code: str) -> float:
     return p
 
 
+def _rescore(mms: MMS, hits: list[tuple[str, float]], k: int) -> list[tuple[str, float]]:
+    return sorted(((c, s * prior(mms, c)) for c, s in hits), key=lambda x: -x[1])[:k]
+
+
 def rank(mms: MMS, retriever: Retriever, text: str, k: int = 50) -> list[tuple[str, float]]:
-    hits = retriever.search(text, k=max(300, k * 2))
-    rescored = sorted(((c, s * prior(mms, c)) for c, s in hits), key=lambda x: -x[1])
-    return rescored[:k]
+    """The best codes whatever the text says: the candidate list for the AI."""
+    return _rescore(mms, retriever.search(text, k=max(300, k * 2)), k)
 
 
-def predict(mms: MMS, retriever: Retriever, text: str) -> list[str]:
-    codes = [c for c, _ in rank(mms, retriever, text, k=3)]
-    return codes or list(FALLBACK)
+def predict(mms: MMS, retriever: Retriever, text: str, k: int = 3) -> list[str]:
+    """The no-AI answer. Empty when the text holds no condition."""
+    hits, found = retriever.look(text, k=300)
+    return [c for c, _ in _rescore(mms, hits, k)] if found else []
