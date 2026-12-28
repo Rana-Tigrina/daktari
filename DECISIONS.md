@@ -128,6 +128,22 @@ can be switched off, which keeps the note on this server.
   even "known diabetic on metformin". So those sets only judge the main code.
 - **Main code.** With two or more conditions in the assessment, the whole-note search is not trusted
   unless it is sure: on the practice notes it was wrong every time the two disagreed (7 of 7). The price: on v1 three single-condition
-  notes that named two illnesses lost their right main code, so v1 went from 61% to 59%.
+  notes that named two illnesses lost their right main code, so v1 went from 61% to 59%. With several
+  conditions the page follows the note's own order, unless the search is sure of another one.
 - **AI.** Still one request per visit, because the free plan allows 100 a day. The candidate list
   grows from 32 to at most 56 codes, so that each condition has its own choices.
+
+## D11. The coder has the last word (28 December 2026)
+- **Why:** 25% of the codes on unseen notes are wrong and 29% of the conditions are missed, so a tool that
+  only shows codes is not safe to use. The page has to make correcting quick.
+- **Nothing starts as accepted.** A code counts as final only after a click. Ticking everything in advance
+  would lead people to agree without reading.
+- **Plain JavaScript, no React.** One page with three buttons per card needs no framework, no build step and
+  no packages. The rules sit in `web/review.js`, apart from the page, so Node can test them alone.
+- **Nothing is stored on the server.** The decisions are about a patient. They live in the page, and the
+  download is the only copy. The page warns before they are lost. The price: no shared history, and
+  the app does not learn from corrections by itself.
+- **The file** keeps the suggestion beside the decision, so the acceptance rate can be counted later.
+  Words from a note that start with "=" are written so that a spreadsheet does not run them.
+- **Keyboard.** Every control is a real button, link or field. After an answer the focus moves to its
+  heading, and after a choice it goes back to the button it came from.

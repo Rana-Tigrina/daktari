@@ -112,4 +112,19 @@ async def code(request: Request):
     return await run_in_threadpool(service.code, text, data.get("ai", False) is True, who, guard)
 
 
+@app.post("/api/search")
+async def search(request: Request):
+    """Find another code by its number or by words. POST, so that the words stay out of server logs."""
+    _, body = await admit(request, 2000)
+    try:
+        q = json.loads(body)["q"]
+    except (ValueError, KeyError, TypeError) as e:
+        raise Reject(400, "Send JSON with a q field.") from e
+    if not isinstance(q, str):
+        raise Reject(400, "Send JSON with a q field.")
+    if not 2 <= len(q.strip()) <= 100:
+        raise Reject(422, "Type a code or a condition, up to 100 characters.")
+    return {"codes": await run_in_threadpool(service.find, q)}
+
+
 app.mount("/", StaticFiles(directory=Path(__file__).parent / "web", html=True))

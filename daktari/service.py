@@ -8,7 +8,7 @@ from .llm import AIUnavailable, GroqCoder, NothingFits, clip
 from .mms import MMS
 from .redact import redact
 from .retrieve import Retriever, load_synonyms
-from .text import clean, tokens
+from .text import clean, gloss, tokens
 
 MIN_NOTE, MAX_NOTE = 8, 12_000
 
@@ -126,6 +126,21 @@ class Service:
         return "review", ("We checked the note in two different ways and got different conditions. "
                           f"The other answer was {other}. Read the note again before you choose.")
 
+    def find(self, q: str, k: int = 12) -> list[dict]:
+        """Codes for the box where a coder looks for another one: by code, or by words."""
+        start = q.strip().upper()
+        if re.fullmatch(r"(?=.*\d)[0-9A-Z]{2,4}(\.[0-9A-Z]{0,3})?", start):
+            hits = sorted((c for c, r in self.mms.by_code.items() if r["leaf"] and c.startswith(start)),
+                          key=lambda c: (not c.endswith("Z"), c))
+            if hits:
+                return [self._link(c) for c in hits[:k]]
+        return [self._link(c) for c, _ in offline.rank(self.mms, self.retriever, q, k, self.retriever.search_terms([gloss(q)], 100))]
+
+    def _link(self, code: str) -> dict:
+        r = self.mms.by_code[code]
+        return {"code": code, "title": r["title"],
+                "browser": "https://icd.who.int/browse/2026-01/mms/en#" + r["uri"].split("/mms/")[-1].replace("/", "%2F")}
+
     def _describe(self, code: str, text: str) -> dict:
         r = self.mms.by_code[code]
         note = set(tokens(clean(text)))
@@ -136,8 +151,7 @@ class Service:
             if s > score:
                 best, score = term, s
         return {
-            "code": code, "title": r["title"], "uri": r["uri"],
-            "browser": "https://icd.who.int/browse/2026-01/mms/en#" + r["uri"].split("/mms/")[-1].replace("/", "%2F"),
+            **self._link(code), "uri": r["uri"],
             "path": [self.mms.title(a) for a in reversed(self.mms.ancestors(code))],
             "matched": best,
         }
