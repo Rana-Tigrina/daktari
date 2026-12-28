@@ -35,14 +35,17 @@ function finder(label, use) {
   say.setAttribute("role", "status");
   const go = el("button", { type: "submit", className: "quiet", textContent: "Search" });
   const form = el("form", { className: "finder" }, el("label", { htmlFor: id, textContent: label }), el("div", {}, input, go), say, list);
+  let latest = 0;
   form.onsubmit = async (e) => {
     e.preventDefault();
+    const mine = ++latest;             // an answer to an older search is thrown away
     list.replaceChildren(); say.textContent = "Searching";
     try {
       const { codes } = await api("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q: input.value }) });
+      if (mine !== latest) return;
       list.append(...codes.map((c) => choice(c, use)));
       say.textContent = codes.length ? `${codes.length} codes` : "Nothing found. Try other words, or the start of a code.";
-    } catch (err) { say.textContent = err.message; }
+    } catch (err) { if (mine === latest) say.textContent = err.message; }
   };
   return form;
 }
@@ -60,9 +63,11 @@ function card(x, row, cut) {
   const fact = (k, v) => facts.append(el("dt", { textContent: k }), el("dd", {}, v));
   if (x.evidence || x.words) fact("From the note", el("mark", { textContent: x.evidence || x.words }));
   if (x.diagnosis) fact("Condition the AI found", x.diagnosis);
-  if (top.matched) fact("Matching WHO term", top.matched);
+  const matched = top.matched ? [el("dt", { textContent: "Matching WHO term" }), el("dd", {}, top.matched)] : [];
+  facts.append(...matched);
   if (cut) fact("Long note", "The AI read its start, its end and the stated diagnosis, not all of it.");
-  fact("Reference", link(top, "Open in the WHO browser"));
+  const reference = link(top, "Open in the WHO browser");
+  fact("Reference", reference);
   const code = el("div", { className: "code" }), title = el("h3", { className: "title" }), was = el("p", { className: "was" });
   const copy = el("span");
   const buttons = {};
@@ -80,12 +85,14 @@ function card(x, row, cut) {
     decide("change", "Change", () => { more.open = true; more.querySelector("button").focus(); }),
     decide("rejected", "Reject", toggle("rejected", (r) => Review.reject(r))));
   group.setAttribute("role", "group");
-  const n = el("section", { className: "condition" }, el("div", { className: "top" }, code, copy), title,
-    top.path.length ? el("p", { className: "path", textContent: top.path.join(" › ") }) : null, was,
-    el("p", { className: `check ${x.check}` }, el("b", { textContent: CHECK[x.check] }), x.why), group, facts, more);
+  const path = el("p", { className: "path", textContent: top.path.join(" › ") });
+  const check = el("p", { className: `check ${x.check}` }, el("b", { textContent: CHECK[x.check] }), x.why);
+  const n = el("section", { className: "condition" }, el("div", { className: "top" }, code, copy), title, path, was, check, group, facts, more);
   function update() {
     code.textContent = row.code; title.textContent = row.title;
     copy.replaceChildren(copyButton(row.code));
+    reference.href = row.browser;
+    for (const part of [path, check, ...matched]) part.hidden = row.decision === "changed";   // these speak of our suggestion
     was.textContent = row.decision === "changed" ? `Changed by you. We suggested ${top.code} ${top.title}.` : "";
     n.className = `condition ${row.decision}`;
     n.setAttribute("aria-label", `${row.code} ${row.title}`);
@@ -165,7 +172,7 @@ function count() {
   const n = $("text").value.length, over = n > MAX;
   $("count").textContent = n ? `${n.toLocaleString("en")} / 12,000${over ? ", too long" : ""}` : "";
   $("count").classList.toggle("over", over);
-  $("sent").hidden = true;
+  $("sent").hidden = true; $("show").setAttribute("aria-expanded", "false");
 }
 async function upload(file) {
   $("error").textContent = "";
@@ -192,12 +199,12 @@ for (const b of document.querySelectorAll("[data-ex]")) b.onclick = () => { $("t
 // Shows the note after names and numbers are removed. Nothing goes to the AI company here.
 $("show").onclick = async () => {
   const box = $("sent");
-  if (!box.hidden) { box.hidden = true; return; }
+  if (!box.hidden) { box.hidden = true; $("show").setAttribute("aria-expanded", "false"); return; }
   try {
     const r = await api("/api/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: $("text").value }) });
     box.replaceChildren(el("p", { textContent: r.cut ? "This note is long, so the AI gets its start, its end and the stated diagnosis." : "Check that no name is left. If one is, remove it in the note above." }),
       el("pre", { textContent: r.text }));
-    box.hidden = false; $("error").textContent = "";
+    box.hidden = false; $("show").setAttribute("aria-expanded", "true"); $("error").textContent = "";
   } catch (e) { $("error").textContent = e.message; }
 };
 // The server gives no progress figures, so the bar shows activity and not a percentage.

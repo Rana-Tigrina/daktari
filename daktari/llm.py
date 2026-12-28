@@ -16,9 +16,9 @@ import unicodedata
 import httpx
 
 from .mms import MMS
-from .offline import conditions, rank
+from .offline import conditions, finder, rank
 from .retrieve import Retriever, load_synonyms
-from .text import _ASSESS, _INLINE_DX, _SPOKEN_DX, drop_negated, tokens
+from .text import _ASSESS, _INLINE_DX, _SPOKEN_DX, clean, drop_negated, tokens
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
 MODEL = os.environ.get("GROQ_MODEL") or "qwen/qwen3.8-27b"
@@ -60,6 +60,10 @@ class AIUnavailable(Exception):
         self.reason, self.retry_after = reason, retry_after
 
 
+class Unreadable(AIUnavailable):
+    """The AI answered, but not in the form it was asked for."""
+
+
 class NothingFits(AIUnavailable):
     """The AI read the note and says no code fits. An answer, not a failure."""
 
@@ -86,11 +90,11 @@ def _squash(s: str) -> str:
     return " ".join(re.sub(r"[\"'“”‘’«»`]", "", s).split())
 
 
-def evidence_found(evidence: str, text: str) -> bool:
+def evidence_found(evidence: str, text: str, names_it: bool = False) -> bool:
     """True only when the quote really is in the note, is long enough to mean something, and is
     not something the note denies ("chest pain" out of "no chest pain")."""
     e = _squash(evidence).strip(" .,;:")
-    if len(e.split()) < 2 and len(e) < 8:
+    if len(e.split()) < 2 and len(e) < 8 and not (e and names_it):    # "HTN" is short, but it is a condition
         return False
     if re.search(r"(?<!\w)" + re.escape(e) + r"(?!\w)", _squash(text)) is None:
         return False
@@ -175,8 +179,8 @@ class GroqCoder:
             if not isinstance(out, dict):
                 raise ValueError("not an object")
             return out
-        except (ValueError, KeyError, IndexError, TypeError) as e:
-            raise AIUnavailable("The AI answer could not be read.") from e
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError) as e:
+            raise Unreadable("The AI answer could not be read.") from e
 
     def code(self, text: str, allow_call=lambda: True) -> dict:
         """Returns every condition with its codes (all from the list we offered), diagnosis and checked evidence.
@@ -200,15 +204,15 @@ class GroqCoder:
                     if second:
                         found = second + kept if found[0] is lost[0] else kept + second
                 except AIUnavailable:
-                    pass  # the first answer, if there was one, still stands
-        found = [{k: x[k] for k in ("codes", "diagnosis", "evidence")} for x in found if x["codes"]]
+                    pass  # the conditions that did fit still stand
+        found = [{k: x[k] for k in ("codes", "diagnosis", "evidence")} for x in found if x["fits"]]
         if not found:
             raise NothingFits()
         return {"conditions": found[:MAX_CONDITIONS]}
 
     def _read(self, out: dict, cands: list[str], text: str) -> list[dict]:
         """The AI's conditions with only real, offered codes and quotes that are in the note."""
-        read, seen = [], set()
+        read, seen, find = [], set(), finder(self.mms, self.r)
         for x in self._list(out, "conditions"):
             if not isinstance(x, dict):
                 continue
@@ -218,7 +222,7 @@ class GroqCoder:
             seen.update(codes[:1])
             quote = str(x.get("evidence") or "")[:300]
             read.append({"codes": codes[:3], "fits": bool(codes) and x.get("fits") is not False, "diagnosis": str(x.get("diagnosis") or "")[:200],
-                         "evidence": quote if evidence_found(quote, text) else None,
+                         "evidence": quote if evidence_found(quote, text, bool(find.clause(clean(quote)))) else None,
                          "terms": [str(t)[:120] for t in [x.get("diagnosis"), *self._list(x, "other_names")] if t][:3]})
         return read
 

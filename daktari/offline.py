@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 from functools import lru_cache
 
-from .conditions import Finder
+from .conditions import Finder, about_today
 from .mms import MMS
 from .retrieve import Retriever
 
@@ -39,9 +39,8 @@ def rank(mms: MMS, retriever: Retriever, text: str, k: int = 50, hits: list | No
 
 # How sure is the search? The lead of the first code over the second and third says it best: of
 # eleven signals tried on dev and synth_v1, adding the others to these two did not help.
-# Weights come from scripts/fit_confidence.py. Notes never used for fitting (synth_v2 and fresh):
-# high was right 52 of 62 times, type 23 of 45 (and the right condition 36 of 45), medium 12 of 29,
-# low 14 of 61.
+# Weights come from scripts/fit_confidence.py. README.md says how often each level was right on
+# notes never used for fitting (synth_v2 and fresh).
 SURE = (-1.874, 2.843, 5.534)
 HIGH, MEDIUM = 0.8, 0.5
 
@@ -78,23 +77,33 @@ MAX_CONDITIONS = 8
 def conditions(mms: MMS, retriever: Retriever, text: str, looked: tuple | None = None) -> list[dict]:
     """Every condition in the note, the main one first: its codes (best first), how sure, and the
     note's own words for it. The whole-note search answers for one, the named ones are the rest."""
-    codes, sure = answer(mms, retriever, text, looked=looked)
-    if not codes:
-        return []
-    find = _finder(mms, retriever)
-    named = sorted(find(text), key=lambda a: not a.stated)      # stated first, else in the note's order
+    find = finder(mms, retriever)
+    named, seen = [], set()
+    for a in sorted(find(text), key=lambda a: not a.stated):    # stated first, else in the note's order
+        a.words = find.words(a, text)
+        if a.words.lower() not in seen:                         # one card for one phrase
+            named.append(a)
+        seen.update({a.words.lower()} - {""})
     stated = [a for a in named if a.stated]
+    today = about_today(text, bool(stated))
+    codes, sure = answer(mms, retriever, today, looked=looked if today == text else None)
+    if not codes and not stated:
+        return []
+    if not codes:                           # too short for the whole-note search: "A: Gout."
+        codes, sure = [stated[0].code, *stated[0].others], "named"
     several = len(stated) > 1
     block, wide = codes[0][:3], codes[0][3:] == "Z"   # AB0Z: "unspecified" for all of AB0, so AB00 beside it says more
     near = (next((a for a in named if a.code == codes[0]), None)
             or next((a for a in named if a.code.split(".")[0] == codes[0].split(".")[0]
                      or wide and a.stated and a.code[:3] == block), None))
-    main = {"codes": codes, "level": sure, "words": find.words(near, text) if near else ""}
+    main = {"codes": codes, "level": sure, "words": near.words if near else ""}
     if near and near.code != codes[0] and (several or wide):
         main["codes"] = [near.code, *codes]
+        if near.stated:
+            main["level"] = "named"
     if near and several and near.stated and sure != "high":
         main["level"] = "named"
-    if not near and several and sure != "high":
+    if not near and several:
         main = None                         # a list of conditions pulls the whole-note search in every direction
     elif not near and stated and not several:
         near = stated[0]                    # one diagnosis, read in two ways: the second is the first alternative
@@ -107,7 +116,7 @@ def conditions(mms: MMS, retriever: Retriever, text: str, looked: tuple | None =
         others = [a.code, *a.others]
         if len(others) < 3:
             others += [c for c, _ in _rescore(mms, retriever.search_terms([a.clause], 20), 8)]
-        out.append({"codes": others, "level": "named" if a.stated else "mentioned", "words": find.words(a, text)})
+        out.append({"codes": others, "level": "named" if a.stated else "mentioned", "words": a.words})
     # With several, the note's own list says which comes first, unless the search is sure.
     if main and not (several and near and near.stated and sure != "high"):
         out = [main] + [x for x in out if x is not main]
@@ -117,5 +126,5 @@ def conditions(mms: MMS, retriever: Retriever, text: str, looked: tuple | None =
 
 
 @lru_cache(maxsize=1)
-def _finder(mms: MMS, retriever: Retriever) -> Finder:
+def finder(mms: MMS, retriever: Retriever) -> Finder:
     return Finder(mms, retriever)

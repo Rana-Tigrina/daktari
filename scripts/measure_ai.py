@@ -21,7 +21,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 from evaluate import interval, load  # noqa: E402
 
 from daktari import offline  # noqa: E402
-from daktari.llm import AIUnavailable, GroqCoder, NothingFits  # noqa: E402
+from daktari.llm import AIUnavailable, GroqCoder, NothingFits, Unreadable  # noqa: E402
 from daktari.redact import redact  # noqa: E402
 from daktari.service import category  # noqa: E402
 
@@ -42,11 +42,11 @@ def measure(ai: GroqCoder, rows: list[dict], name: str, out: Path, pause: float,
             found = ai.code(redact(x["text"]))["conditions"]
         except NothingFits:
             error = "nothing fits"
-        except AIUnavailable as e:
-            if not ai.available or "reached" in e.reason:
-                log(f"Stopped at {name} {x['id']}: {e.reason} Run the same line again later.")
-                return False
+        except Unreadable as e:
             error = e.reason
+        except AIUnavailable as e:
+            log(f"Stopped at {name} {x['id']}: {e.reason} Run the same line again later.")
+            return False
         row = {"set": name, "id": x["id"], "codes": found[0].get("codes", []), "search": base, "sure": sure,
                "all": [c["codes"][0] for c in found if c], "search_all": [c["codes"][0] for c in search],
                "quoted": bool(found[0].get("evidence")), "error": error, "tokens": ai.tokens - used,
@@ -58,13 +58,13 @@ def measure(ai: GroqCoder, rows: list[dict], name: str, out: Path, pause: float,
 
 
 def label(r: dict) -> str:
-    """The same wording as the page: did the AI and the search agree?"""
-    ai, search = r["codes"][:1], r["search"][:1]
+    """The same wording as the page: did the AI and the search agree on the AI's main condition?"""
+    ai, search = r["codes"][:1], r["search_all"]
     if not ai:
         return "AI gave no code"
-    if ai == search:
+    if ai[0] in search:
         return "both agree" if r["quoted"] else "both agree, no quote"
-    return "same condition, other type" if search and category(ai[0]) == category(search[0]) else "they differ"
+    return "same condition, other type" if category(ai[0]) in map(category, search) else "they differ"
 
 
 def report(results: list[dict], sets: dict[str, list[dict]]) -> str:

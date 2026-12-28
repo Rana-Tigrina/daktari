@@ -26,13 +26,13 @@ Before this, the app gave one main code, which found 24% of the conditions in th
 
 | Notes | First code right (likely range) | Right code in top 3 |
 |---|---|---|
-| Clinic notes, 60, English | 70% (57% to 80%) | 92% |
-| Synthetic v1, 114, 8 languages | 59% (50% to 67%) | 76% |
-| Synthetic v2, 125, 8 languages, held out | 57% (48% to 65%) | 73% |
-| **Fresh, 72, 8 languages, written last and never tuned on** | **39%** (28% to 50%) | **57%** |
+| Clinic notes, 60, English | 75% (63% to 84%) | 93% |
+| Synthetic v1, 114, 8 languages | 58% (49% to 67%) | 75% |
+| Synthetic v2, 125, 8 languages, held out | 56% (47% to 64%) | 72% |
+| **Fresh, 72, 8 languages, written last and never tuned on** | **38%** (27% to 49%) | **57%** |
 | Text with no illness in it, 60 | 95% correctly get no code | |
 
-The range is the 95% margin of error: on 125 notes, "57%" cannot be told apart from 49% or 65%.
+The range is the 95% margin of error: on 125 notes, "56%" cannot be told apart from 48% or 64%.
 **Fresh is the hard test**: rare conditions, drawn at random, two notes in three not in English.
 **The unseen half of the first table is the everyday test.** Both were written by an AI model, not by a
 clinic. `python scripts/coder_check.py make` prepares 50 of these notes for a trained coder to check.
@@ -44,13 +44,13 @@ fitted on (v2 and fresh):
 
 | The page says | Exact code right |
 |---|---|
-| Likely right | 83% (50 of 60) |
-| Check the exact type | 51% (19 of 37), right condition 84% |
-| Compare before using | 46% (11 of 24) |
-| Only a guess | 27% (15 of 56) |
+| Likely right | 84% (48 of 57) |
+| Check the exact type | 53% (20 of 38), right condition 84% |
+| Compare before using | 42% (10 of 24) |
+| Only a guess | 26% (14 of 54) |
 
 A condition from the note's own list says "Named in the note": right 37 of 46 times on the unseen
-everyday notes, but only 4 of 18 times on the rare ones. "Mentioned in passing": 16 of 25.
+everyday notes, but only 5 of 22 times on the rare ones. "Mentioned in passing": 16 of 25.
 
 GitHub reruns the tests and these numbers on every push (`.github/workflows/checks.yml`) and
 shows a red cross if a set loses more than two right answers.
@@ -74,7 +74,7 @@ shows how often "Both methods agree" is right. Add `--model openai/gpt-oss-120b`
 2. **Every condition.** Each clause of the note is looked up in the WHO terms. A clause names a
    condition only if it holds *every* word of a term, close together. The assessment and "this is ..."
    count most. Past illness, family history, questions, warnings and symptoms explained by a
-   diagnosis are left out ([daktari/conditions.py](daktari/conditions.py)).
+   diagnosis are left out, and so is anything only suspected ([daktari/conditions.py](daktari/conditions.py)).
 3. **AI, one call.** Qwen 3.8 27B on Groq gets the note and 32 to 56 candidates, lists every condition
    and can only pick from that list. It asks for a second search only when nothing fits a condition.
 4. **Check.** For each condition the page says, in plain words, whether both methods gave the same

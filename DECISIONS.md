@@ -147,3 +147,15 @@ can be switched off, which keeps the note on this server.
   Words from a note that start with "=" are written so that a spreadsheet does not run them.
 - **Keyboard.** Every control is a real button, link or field. After an answer the focus moves to its
   heading, and after a choice it goes back to the button it came from.
+
+## D12. A second reader found what the scores did not (28 December 2026)
+- Before release, a separate session wrote about 95 short notes of its own and tried to break the app. It
+  found 12 problems although every test was green and every score had held. The worst: "HIV negative"
+  was given an HIV code, a page of blank lines froze the server, and when the AI said that nothing fits, the
+  page still said "Both methods agree".
+- Each one now has a test (`tests/test_review_findings.py`) that failed before the fix.
+- **Sentences about somebody else, the past or a warning** ("Father had a heart attack", "return if chest pain")
+  are now also left out of the whole-note search, unless the sentence holds the diagnosis itself.
+- **Suspected is not confirmed.** "Suspected DVT" beside a stated condition gets no code. Alone in a note it
+  still does, because the coder then has nothing else to go on.
+- **What it teaches:** scores say how often the app is right, not how badly it is wrong. Both are needed.

@@ -47,6 +47,11 @@ def test_a_note_with_one_condition_still_gives_one():
     assert found("S: burning on urination, no fever.\nA: Acute cystitis.\nP: Nitrofurantoin 100mg") == ["GC00.1"]
 
 
+def test_a_plainly_stated_diagnosis_is_not_called_a_guess():
+    for text in ("Doctor: This is a middle ear infection, acute otitis media.", "A: Gout."):
+        assert [x["level"] for x in offline.conditions(svc.mms, svc.retriever, text)] == ["named"]
+
+
 def test_no_condition_gives_none():
     assert found("I love pizza and football") == []
 

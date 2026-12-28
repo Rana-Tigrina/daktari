@@ -85,18 +85,23 @@ async def extract(request: Request):
         raise Reject(422, str(e)) from e
 
 
+def whole(text: str) -> str:
+    """JSON can carry half of an emoji, which cannot be written out again."""
+    return text.encode("utf-8", "replace").decode()
+
+
 async def read_note(request: Request) -> tuple[str, str, dict]:
     who, body = await admit(request, MAX_NOTE * 8)
     try:
         data = json.loads(body)
         text = data["text"]
-    except (ValueError, KeyError, TypeError) as e:
+    except (ValueError, KeyError, TypeError, RecursionError) as e:
         raise Reject(400, "Send JSON with a text field.") from e
     if not isinstance(text, str) or len(text.strip()) < MIN_NOTE:
         raise Reject(422, "That note is too short to code. Add the diagnosis or main complaint.")
     if len(text) > MAX_NOTE:
         raise Reject(413, f"Notes can be up to {MAX_NOTE:,} characters. Send one visit at a time.")
-    return who, text, data
+    return who, whole(text), data
 
 
 @app.post("/api/preview")
@@ -118,13 +123,13 @@ async def search(request: Request):
     _, body = await admit(request, 2000)
     try:
         q = json.loads(body)["q"]
-    except (ValueError, KeyError, TypeError) as e:
+    except (ValueError, KeyError, TypeError, RecursionError) as e:
         raise Reject(400, "Send JSON with a q field.") from e
     if not isinstance(q, str):
         raise Reject(400, "Send JSON with a q field.")
     if not 2 <= len(q.strip()) <= 100:
         raise Reject(422, "Type a code or a condition, up to 100 characters.")
-    return {"codes": await run_in_threadpool(service.find, q)}
+    return {"codes": await run_in_threadpool(service.find, whole(q))}
 
 
 app.mount("/", StaticFiles(directory=Path(__file__).parent / "web", html=True))
