@@ -3,7 +3,7 @@ import json
 import sys
 
 import pytest
-from helpers import ROOT, ans, fake, notes, post, svc
+from helpers import ROOT, ans, fake, notes, one, post, svc, visit
 
 from daktari import offline
 
@@ -55,6 +55,15 @@ def test_measuring_resumes_and_never_stores_note_text(tmp_path):
     text = out.read_text()
     assert "cystitis" not in text and len(text.splitlines()) == 2
     assert "2 of 2" in report([json.loads(x) for x in text.splitlines()], {"dev": rows})
+
+
+def test_every_condition_is_measured(tmp_path):
+    from measure_ai import measure, report
+    out = tmp_path / "r.jsonl"
+    rows = [{"id": "a", "text": "A/P: BPH - start tamsulosin; Gout - allopurinol", "gold": ["GA90", "FA25.2Z", "BA00.Z"]}]
+    ai = fake([visit(one(["GA90"]), one(["FA25.2Z"]))])
+    assert measure(ai, rows, "multi-held", out, pause=0)
+    assert "found 2 of 3 conditions, 2 of its 2 codes right" in report([json.loads(out.read_text())], {"multi-held": rows})
 
 
 def test_a_broken_answer_is_counted_as_wrong_not_dropped(tmp_path):

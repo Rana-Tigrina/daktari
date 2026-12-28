@@ -24,7 +24,19 @@ SURE = {
              "your note supports."),
     "low": ("The search is guessing here, without AI. On our test notes, answers like this were right only about "
             "1 time in 4. Read the note again, or add the diagnosis in plain words."),
+    "named": ("The note names this condition, and WHO lists these words under this code. On our everyday test notes, "
+              "answers like this were right about 8 times in 10, but much less often for rare conditions. A trained "
+              "coder should confirm it."),
+    "mentioned": ("The note mentions this outside the diagnosis. On our everyday test notes, answers like this were "
+                  "right about 6 times in 10. Keep it only if it was treated or checked at this visit."),
 }
+LEFT_OUT = ("The note names this condition, but the AI did not list it. Keep it only if it was treated or checked at "
+            "this visit.")
+
+UNPLACED = ("The AI read this note and found no code that fits. This is only the closest match "
+            "from comparing the note with WHO's own terms. Read the note again before you use it.")
+NO_CONDITION = ("We found no condition in this text, so there is no code to give. "
+                "If it is a visit note, add the diagnosis or main complaint and try again.")
 
 
 def category(code: str) -> str:
@@ -54,42 +66,56 @@ class Service:
         return {"text": short, "cut": short != clean_note}
 
     def code(self, text: str, use_ai: bool = False, who: str = "cli", guard=None) -> dict:
+        """Every condition in the note, main one first. The first one is repeated at the top level."""
         text = unescape(text)
-        base, sure = offline.answer(self.mms, self.retriever, text)
-        codes, found, notice, unplaced = base, None, None, False
+        search = offline.conditions(self.mms, self.retriever, text)
+        found, notice, unplaced = [], None, False
         if use_ai:
             notice = guard.ai_block(who) if guard and self.ai.available else None
             if not notice:
                 try:
-                    found = self.ai.code(redact(text), guard.ai_global_ok if guard else (lambda: True))
-                    codes = found["codes"]
+                    found = self.ai.code(redact(text), guard.ai_global_ok if guard else (lambda: True))["conditions"]
                 except AIUnavailable as e:
                     notice, unplaced = e.reason, isinstance(e, NothingFits)
-        codes = list(dict.fromkeys(codes + base))[:3]
-        check, why = self._check(codes, base, found, unplaced, sure)
-        return {
-            "engine": "ai" if found else "search", "notice": notice,
-            "check": check, "why": why,
-            "cut": bool(found) and self.for_ai(text)["cut"],
-            "diagnosis": found["diagnosis"] if found else None,
-            "evidence": found["evidence"] if found else None,
-            "codes": [self._describe(c, text) for c in codes],
-        }
+        if found:
+            out = [self._from_ai(x, search, i == 0) for i, x in enumerate(found)]
+            have = {category(c) for x in found for c in x["codes"]}
+            out += [self._from_search(x, "left_out", LEFT_OUT) for x in search
+                    if x["level"] == "named" and category(x["codes"][0]) not in have]
+        else:
+            out = [self._from_search(x, x["level"], SURE[x["level"]]) for x in search]
+            if out and unplaced:
+                out = [{**out[0], "check": "review", "why": UNPLACED}]
+        for x in out:
+            x["codes"] = [self._describe(c, text) for c in x["codes"]]
+        first = out[0] if out else {"check": "none", "why": NO_CONDITION, "codes": [], "diagnosis": None, "evidence": None}
+        return {"engine": "ai" if found else "search", "notice": notice, "conditions": out,
+                "cut": bool(found) and self.for_ai(text)["cut"],
+                **{k: first[k] for k in ("codes", "check", "why", "diagnosis", "evidence")}}
 
-    def _check(self, codes: list[str], base: list[str], found: dict | None,
-               unplaced: bool = False, sure: str = "low") -> tuple[str, str]:
-        """How much checking the first code needs, in words for someone who has never heard of
-        the two methods behind it. Nothing here is ever "no need to check"."""
-        if not codes:
-            return "none", ("We found no condition in this text, so there is no code to give. "
-                            "If it is a visit note, add the diagnosis or main complaint and try again.")
-        if unplaced:
-            return "review", ("The AI read this note and found no code that fits. This is only the closest match "
-                              "from comparing the note with WHO's own terms. Read the note again before you use it.")
-        if not found:
-            return sure, SURE[sure]
-        if not base or codes[0] == base[0]:
-            if base and found["evidence"]:
+    @staticmethod
+    def _from_search(x: dict, check: str, why: str) -> dict:
+        return {"codes": x["codes"], "check": check, "why": why, "words": x["words"], "diagnosis": None, "evidence": None}
+
+    def _from_ai(self, x: dict, search: list[dict], main: bool) -> dict:
+        """One condition from the AI, compared with the search's answer for the same condition."""
+        codes = x["codes"]
+        twin = (next((s for s in search if s["codes"][0] == codes[0]), None)
+                or next((s for s in search if category(s["codes"][0]) == category(codes[0])), None)
+                or (search[0] if main and search else None))
+        base = twin["codes"] if twin else []
+        check, why = self._check(codes, base, bool(x["evidence"]))
+        return {"codes": list(dict.fromkeys(codes + base))[:3], "check": check, "why": why,
+                "words": x["evidence"] or (twin["words"] if twin and twin["codes"][0] == codes[0] else ""),
+                "diagnosis": x["diagnosis"], "evidence": x["evidence"]}
+
+    def _check(self, codes: list[str], base: list[str], quoted: bool) -> tuple[str, str]:
+        """How much checking an AI code needs, in words for someone who has never heard of the
+        two methods behind it. Nothing here is ever "no need to check"."""
+        if not base:
+            return "review", ("Only the AI found this condition. The search did not. Read the note again before you use it.")
+        if codes[0] == base[0]:
+            if quoted:
                 return "agree", ("We checked the note in two different ways and got this code both times. "
                                  "A trained coder should still confirm it.")
             return "review", "We could not point to the words in the note that support this code. Read the note again before you use it."

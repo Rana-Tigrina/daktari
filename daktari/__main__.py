@@ -1,5 +1,6 @@
 """Code a file of notes: python -m daktari IN.jsonl OUT.jsonl [--ai]
-Input lines are {"id", "text"}; output lines are {"id", "codes"}, best first. No condition in the text gives an empty list."""
+Input lines are {"id", "text"}. Output lines are {"id", "codes", "conditions"}: the main condition's
+codes, best first, then the same for every condition. No condition in the text gives empty lists."""
 import json
 import sys
 
@@ -12,6 +13,7 @@ svc = Service()
 with open(args[0], encoding="utf-8-sig") as f, open(args[1], "w", encoding="utf-8") as out:
     for line in filter(str.strip, f):
         row = json.loads(line)
-        codes = [c["code"] for c in svc.code(str(row.get("text") or ""), "--ai" in sys.argv)["codes"]]
-        out.write(json.dumps({"id": row["id"], "codes": codes}) + "\n")
+        r = svc.code(str(row.get("text") or ""), "--ai" in sys.argv)
+        each = [[c["code"] for c in x["codes"]] for x in r["conditions"]]
+        out.write(json.dumps({"id": row["id"], "codes": each[0] if each else [], "conditions": each}) + "\n")
         out.flush()

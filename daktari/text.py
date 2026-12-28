@@ -111,7 +111,7 @@ ABBREV = {
     "nstemi": "acute non st elevation myocardial infarction", "ihd": "ischaemic heart disease",
     "cad": "coronary artery disease atherosclerosis", "pad": "peripheral arterial disease",
     "svt": "supraventricular tachycardia", "sle": "systemic lupus erythematosus",
-    "as": "ankylosing spondylitis", "psa": "psoriatic arthritis",
+    "as": "ankylosing spondylitis", 
     "jia": "juvenile idiopathic arthritis", "snhl": "sensorineural hearing loss",
     "chl": "conductive hearing loss", "osa": "obstructive sleep apnoea",
     "ild": "interstitial lung disease", "cap": "community acquired pneumonia",
@@ -128,12 +128,16 @@ ABBREV = {
     "ms": "multiple sclerosis", "nafld": "non alcoholic fatty liver disease",
     "ibd": "inflammatory bowel disease", "gca": "giant cell arteritis",
     "fgm": "female genital mutilation", "fb": "foreign body", "ulcers": "ulcer",
+    "dm2": "type 2 diabetes mellitus", "dm1": "type 1 diabetes mellitus", "ar": "allergic rhinitis",
+    "hta": "hypertension", "epoc": "chronic obstructive pulmonary disease", "dpoc": "chronic obstructive pulmonary disease",
+    "itu": "urinary tract infection", "erge": "gastro oesophageal reflux disease", "drge": "gastro oesophageal reflux disease",
+    "sop": "polycystic ovary syndrome",
     "vit": "vitamin", "fe": "iron", "def": "deficiency", "preg": "pregnancy",
     "goitre": "goitre", "peanut": "peanut food", "nut": "nut food",
 }
 # Lowercase "as", "all", "ed" and "ms" are ordinary words; expand these only when capitalised.
 CAPS_ONLY = {"as", "all", "ed", "ms", "ca", "age", "sam", "mam", "cap", "pe", "ra", "ge", "hap",
-             "prom", "def", "fe"}
+             "prom", "def", "fe", "ar", "aids", "sop", "pad"}
 
 # Everyday or eponymous wording -> the words WHO uses. Extended after reading misses on the
 # tuning sets (dev and synth_v1); synth_v2 was not looked at.
@@ -152,6 +156,15 @@ PHRASES = {
     r"swelling|swollen": "oedema", r"nosebleeds?": "epistaxis", r"hives": "urticaria",
     r"wheez\w*": "wheezing", r"tummy": "abdominal", r"sprain(?:ed)?": "strain sprain",
     r"exacerbation|asthma attack|flare": "exacerbation",
+    r"underactive thyroid": "hypothyroidism", r"overactive thyroid": "hyperthyroidism",
+    r"(?:high|raised) (?:ldl )?cholesterol": "hypercholesterolaemia", r"hay ?fever": "allergic rhinitis due to pollen",
+    r"(?<!oesophageal )(?<!esophageal )(?:acid )?reflux(?: disease)?(?! (?:oesophagitis|esophagitis))": "gastro oesophageal reflux disease", r"type two": "type 2 diabetes mellitus",
+    r"(?:very )?low vitamin d|vitamin d (?:is |level )?(?:very )?low": "vitamin d deficiency",
+    r"(?:tummy|stomach) (?:bug|flu)": "gastroenteritis", r"enlarged prostate": "hyperplasia of prostate",
+    r"gall ?stones?": "cholelithiasis", r"bed ?sores?": "pressure ulcer", r"brittle bones?": "osteoporosis",
+    r"(?:blood )?clot in (?:the |his |her |your |my )?(?:left |right )?(?:leg|calf)": "deep vein thrombosis of leg",
+    r"wear and tear": "osteoarthritis", r"sinus infection": "sinusitis", r"tension headaches?": "tension type headache",
+    r"parkinson'?s": "parkinson disease", r"alzheimer'?s": "alzheimer disease dementia",
 }
 _PHRASES = [(re.compile(rf"\b(?:{k})(?!\w)"), v) for k, v in PHRASES.items()]
 
@@ -182,17 +195,46 @@ SW_GLOSS = {
     "mapafu": "respiratory pulmonary lung", "figo": "kidney", "ini": "liver", "ngozi": "skin",
     "ugonjwa wa moyo": "heart disease", "macho mekundu": "red eye conjunctivitis",
 }
+# Hindi, for the same reason as Swahili: WHO publishes no Hindi ICD-11. Common outpatient words
+# only, and not reviewed by a Hindi-speaking clinician.
+HI_GLOSS = {
+    "डेंगू": "dengue", "मलेरिया": "malaria", "टाइफाइड": "typhoid fever", "टीबी": "tuberculosis", "तपेदिक": "tuberculosis",
+    "निमोनिया": "pneumonia", "दमा": "asthma", "अस्थमा": "asthma", "ज़ुकाम": "common cold", "साइनस": "sinusitis",
+    "शुगर": "diabetes mellitus", "मधुमेह": "diabetes mellitus", "डायबिटीज": "diabetes mellitus",
+    "टाइप 2 डायबिटीज": "type 2 diabetes mellitus", "टाइप 2 मधुमेह": "type 2 diabetes mellitus",
+    "हाई बीपी": "hypertension", "ब्लड प्रेशर बढ़ा": "hypertension", "बीपी बढ़ा": "hypertension", "उच्च रक्तचाप": "hypertension",
+    "दिल का दौरा": "myocardial infarction", "लकवा": "stroke", "मिर्गी": "epilepsy", "माइग्रेन": "migraine",
+    "थायरॉइड कम": "hypothyroidism", "थायराइड कम": "hypothyroidism", "हाइपोथायरॉइड": "hypothyroidism",
+    "एसिड रिफ्लक्स": "gastro oesophageal reflux disease", "जीईआरडी": "gastro oesophageal reflux disease",
+    "गैस्ट्राइटिस": "gastritis", "बवासीर": "haemorrhoids", "फंक्शनल कब्ज": "functional constipation",
+    "कब्ज": "constipation", "दस्त": "diarrhoea", "पीलिया": "jaundice", "पित्त की पथरी": "cholelithiasis",
+    "पित्त की थैली में पथरी": "cholelithiasis", "गुर्दे की पथरी": "calculus of kidney", "किडनी की पथरी": "calculus of kidney",
+    "पेशाब का इन्फेक्शन": "urinary tract infection", "पेशाब में इन्फेक्शन": "urinary tract infection",
+    "यूटीआई": "urinary tract infection", "खून की कमी": "anaemia", "एनीमिया": "anaemia",
+    "आयरन की कमी से खून कम": "iron deficiency anaemia", "आयरन की कमी से एनीमिया": "iron deficiency anaemia",
+    "विटामिन डी की कमी": "vitamin d deficiency", "दांत में कीड़ा": "dental caries", "दांतों में कीड़ा": "dental caries",
+    "दाद": "dermatophytosis", "खुजली की बीमारी": "scabies", "एक्जिमा": "eczema", "मोटापा": "obesity",
+    "कमर दर्द": "low back pain", "कमर में दर्द": "low back pain", "गठिया": "arthritis",
+    "घुटने का ऑस्टियोआर्थराइटिस": "osteoarthritis of knee", "डिप्रेशन": "depressive disorder", "अवसाद": "depressive disorder",
+}
+_HI_WORDS = {fold(k): v for k, v in HI_GLOSS.items()}
+_HI_RE = re.compile(r"(?<![\w\u0900-\u0963])(" + "|".join(map(re.escape, sorted(_HI_WORDS, key=len, reverse=True))) + r")(?![\w\u0900-\u0963])")
 # "(?! bay)": Homa Bay is a Kenyan county, not a fever.
 _SW_RE = re.compile(r"\b(" + "|".join(sorted(map(re.escape, SW_GLOSS), key=len, reverse=True))
                     + r")\b(?!\s+bay\b)")
 
 
+_ROOM_AIR = re.compile(r"((?:SpO2|SaO2|sats?)[^\n.;,]{0,15}?[ (]|\d ?%? (?:on |in )?)RA\b", re.I)
+
+
 def gloss(text: str) -> str:
     """Append the English gloss after each Swahili or everyday clinical phrase (the original
     stays, so a phrase that is also English, like 'malaria', is unaffected)."""
+    text = re.sub(r"\bPsA\b", "PsA psoriatic arthritis", _ROOM_AIR.sub(r"\1room air", text))
     text = re.sub(r"\b([A-Z]{2,5})\b", lambda m: f"{m.group(1)} {ABBREV[m.group(1).lower()]}"
                   if m.group(1).lower() in CAPS_ONLY else m.group(1), text)
     low = _SW_RE.sub(lambda m: f"{m.group(1)} ({SW_GLOSS[m.group(1)]})", fold(text))
+    low = _HI_RE.sub(lambda m: f"{m.group(1)} ({_HI_WORDS[m.group(1)]})", low)
     for rx, eng in _PHRASES:
         low = rx.sub(lambda m: f"{m.group(0)} ({eng})", low)
     return low
@@ -225,7 +267,7 @@ SPELL = {
     "orthopedic": "orthopaedic", "gonorrhea": "gonorrhoea", "dysmenorrhea": "dysmenorrhoea",
     "amenorrhea": "amenorrhoea", "pregnant": "pregnancy", "tonsils": "tonsillitis",
     "hypothyroid": "hypothyroidism", "hypertensive": "hypertension", "diabetic": "diabetes",
-    "anaemic": "anaemia", "anemic": "anaemia", "obese": "obesity", "asthmatic": "asthma", "anesthesia": "anaesthesia", "estrogen": "oestrogen",
+    "deficient": "deficiency", "osteoporotic": "osteoporosis", "anaemic": "anaemia", "anemic": "anaemia", "obese": "obesity", "asthmatic": "asthma", "anesthesia": "anaesthesia", "estrogen": "oestrogen",
 }
 
 def stem(w: str) -> str:

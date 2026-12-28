@@ -87,7 +87,7 @@ def test_second_search_only_when_nothing_fits():
     text = "Mgonjwa ana shida ya muda mrefu sana, maumivu ya kichwa."
     target = next(c for c in candidates(svc.mms, svc.retriever, text, ["Tension-type headache"]) if c.startswith("8A81"))
     ai = fake([ans([], fits=False, diagnosis="Tension-type headache"), ans([target])], seen)
-    assert ai.code(text)["codes"] == [target] and len(seen) == 2
+    assert ai.code(text)["conditions"][0]["codes"] == [target] and len(seen) == 2
 
 
 def test_request_shape_and_redaction(client, monkeypatch):

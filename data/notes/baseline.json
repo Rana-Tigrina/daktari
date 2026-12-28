@@ -2,38 +2,50 @@
  "dev": {
   "notes": 60,
   "first": 43,
-  "top3": 55,
+  "top3": 56,
   "listed": 60,
   "no_code": 0,
-  "sure": 27,
-  "sure_right": 27
+  "sure": 28,
+  "sure_right": 28,
+  "right": 45,
+  "said": 88,
+  "gold": 61
  },
  "synth_v1_audited": {
   "notes": 114,
-  "first": 70,
-  "top3": 88,
-  "listed": 99,
+  "first": 67,
+  "top3": 87,
+  "listed": 100,
   "no_code": 1,
-  "sure": 38,
-  "sure_right": 32
+  "sure": 39,
+  "sure_right": 32,
+  "right": 68,
+  "said": 163,
+  "gold": 114
  },
  "synth_v2": {
   "notes": 125,
-  "first": 73,
+  "first": 72,
   "top3": 92,
   "listed": 111,
   "no_code": 1,
-  "sure": 46,
-  "sure_right": 39
+  "sure": 44,
+  "sure_right": 37,
+  "right": 75,
+  "said": 194,
+  "gold": 125
  },
  "fresh": {
   "notes": 72,
   "first": 28,
-  "top3": 42,
+  "top3": 41,
   "listed": 55,
   "no_code": 1,
   "sure": 16,
-  "sure_right": 13
+  "sure_right": 13,
+  "right": 30,
+  "said": 104,
+  "gold": 72
  },
  "no_condition": {
   "notes": 60,
@@ -42,6 +54,33 @@
   "listed": 0,
   "no_code": 57,
   "sure": 0,
-  "sure_right": 0
+  "sure_right": 0,
+  "right": 0,
+  "said": 3,
+  "gold": 0
+ },
+ "multi-tune": {
+  "notes": 32,
+  "first": 29,
+  "top3": 32,
+  "listed": 27,
+  "no_code": 0,
+  "sure": 4,
+  "sure_right": 4,
+  "right": 77,
+  "said": 85,
+  "gold": 91
+ },
+ "multi-held": {
+  "notes": 32,
+  "first": 23,
+  "top3": 29,
+  "listed": 23,
+  "no_code": 0,
+  "sure": 3,
+  "sure_right": 3,
+  "right": 65,
+  "said": 87,
+  "gold": 91
  }
 }

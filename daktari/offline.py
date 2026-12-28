@@ -10,7 +10,9 @@ Priors are structural ICD-11 coding conventions, not fitted to dev notes:
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 
+from .conditions import Finder
 from .mms import MMS
 from .retrieve import Retriever
 
@@ -30,9 +32,9 @@ def _rescore(mms: MMS, hits: list[tuple[str, float]], k: int) -> list[tuple[str,
     return sorted(((c, s * prior(mms, c)) for c, s in hits), key=lambda x: -x[1])[:k]
 
 
-def rank(mms: MMS, retriever: Retriever, text: str, k: int = 50) -> list[tuple[str, float]]:
-    """The best codes whatever the text says: the candidate list for the AI."""
-    return _rescore(mms, retriever.search(text, k=max(300, k * 2)), k)
+def rank(mms: MMS, retriever: Retriever, text: str, k: int = 50, hits: list | None = None) -> list[tuple[str, float]]:
+    """The best codes whatever the text says: the candidate list for the AI. `hits`: from look()."""
+    return _rescore(mms, hits or retriever.search(text, k=300), k)
 
 
 # How sure is the search? The lead of the first code over the second and third says it best: of
@@ -59,12 +61,61 @@ def level(hits: list[tuple[str, float]]) -> str:
     return "medium" if p >= MEDIUM else "low"
 
 
-def answer(mms: MMS, retriever: Retriever, text: str, k: int = 3) -> tuple[list[str], str]:
+def answer(mms: MMS, retriever: Retriever, text: str, k: int = 3, looked: tuple | None = None) -> tuple[list[str], str]:
     """The no-AI answer and how sure it is. No codes when the text holds no condition."""
-    hits, found = retriever.look(text, k=300)
+    hits, found = looked or retriever.look(text, k=300)
     best = _rescore(mms, hits, max(k, 3))
     return ([c for c, _ in best[:k]], level(best)) if found and best else ([], "none")
 
 
 def predict(mms: MMS, retriever: Retriever, text: str, k: int = 3) -> list[str]:
     return answer(mms, retriever, text, k)[0]
+
+
+MAX_CONDITIONS = 8
+
+
+def conditions(mms: MMS, retriever: Retriever, text: str, looked: tuple | None = None) -> list[dict]:
+    """Every condition in the note, the main one first: its codes (best first), how sure, and the
+    note's own words for it. The whole-note search answers for one, the named ones are the rest."""
+    codes, sure = answer(mms, retriever, text, looked=looked)
+    if not codes:
+        return []
+    find = _finder(mms, retriever)
+    named = sorted(find(text), key=lambda a: not a.stated)      # stated first, else in the note's order
+    stated = [a for a in named if a.stated]
+    several = len(stated) > 1
+    block, wide = codes[0][:3], codes[0][3:] == "Z"   # AB0Z: "unspecified" for all of AB0, so AB00 beside it says more
+    near = (next((a for a in named if a.code == codes[0]), None)
+            or next((a for a in named if a.code.split(".")[0] == codes[0].split(".")[0]
+                     or wide and a.stated and a.code[:3] == block), None))
+    main = {"codes": codes, "level": sure, "words": find.words(near, text) if near else ""}
+    if near and near.code != codes[0] and (several or wide):
+        main["codes"] = [near.code, *codes]
+    if near and several and near.stated and sure != "high":
+        main["level"] = "named"
+    if not near and several and sure != "high":
+        main = None                         # a list of conditions pulls the whole-note search in every direction
+    elif not near and stated and not several:
+        near = stated[0]                    # one diagnosis, read in two ways: the second is the first alternative
+        main["codes"] = [codes[0], near.code, *codes[1:]]
+    out = []
+    for a in named:
+        if a is near:
+            out.append(main)
+            continue
+        others = [a.code, *a.others]
+        if len(others) < 3:
+            others += [c for c, _ in _rescore(mms, retriever.search_terms([a.clause], 20), 8)]
+        out.append({"codes": others, "level": "named" if a.stated else "mentioned", "words": find.words(a, text)})
+    # With several, the note's own list says which comes first, unless the search is fairly sure.
+    if main and not (several and near and near.stated and sure == "low"):
+        out = [main] + [x for x in out if x is not main]
+    for x in out:
+        x["codes"] = list(dict.fromkeys(x["codes"]))[:3]
+    return out[:MAX_CONDITIONS]
+
+
+@lru_cache(maxsize=1)
+def _finder(mms: MMS, retriever: Retriever) -> Finder:
+    return Finder(mms, retriever)

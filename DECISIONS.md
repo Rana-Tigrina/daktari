@@ -105,3 +105,29 @@ can be switched off, which keeps the note on this server.
   and fresh those answers named the right condition 36 of 45 times, but the exact code 23 of 45.
 - **Model settings.** gpt-oss and Qwen take different reasoning options, and Groq refuses the wrong
   ones, so each family has its own. The model name stays a setting (`GROQ_MODEL`).
+
+## D10. A code for every condition (28 December 2026)
+- **Why:** a visit is billed and counted by all its conditions. The main code alone finds about one
+  in four of them.
+- **Options:** (a) take the first few hits of the whole-note search: 41% found, 39% of the codes right
+  on the unseen half. (b) Compare each sentence with WHO terms by meaning: on the practice half, right and
+  wrong matches had nearly the same scores. (c) Look each clause up in the WHO terms and accept only
+  a term whose every word is there. (c) was chosen: 71% found, 75% right, no model to train, and each
+  code can point at its words.
+- **The test set.** 64 notes with 2 to 4 of 76 common conditions, written by a separate model session, in a
+  practice half and an unseen half. A second session labelled all 64 without seeing the labels and
+  agreed on all 182. It is the same kind of model, so this shows the labels are consistent, not that
+  they are correct. That needs a person: `scripts/coder_check.py`.
+- **Labels changed before the first score on the unseen half.** WHO's index gives plain "hypothyroidism"
+  the code 5A00.Z, plain "eczema" EA8Z and "hay fever" CA08.00. Eight labels that said something
+  more exact, or less exact, than the note were changed to these.
+- **85% against 71%.** The practice half was read while the rules were written, so its score flatters
+  them. The unseen half was scored a handful of times while the rules settled, but its
+  misses were never read. Quote 71%.
+- **One label per note is not enough here.** On the older sets a second code always counts as wrong,
+  even "known diabetic on metformin". So those sets only judge the main code.
+- **Main code.** With two or more conditions in the assessment, the whole-note search is not trusted
+  unless it is sure: on the practice notes it was wrong every time the two disagreed (7 of 7). The price: on v1 three single-condition
+  notes that named two illnesses lost their right main code, so v1 went from 61% to 59%.
+- **AI.** Still one request per visit, because the free plan allows 100 a day. The candidate list
+  grows from 32 to at most 56 codes, so that each condition has its own choices.

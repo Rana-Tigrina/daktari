@@ -29,8 +29,17 @@ def fake(answers, seen=None):
     return GroqCoder(svc.mms, svc.retriever, key="test", transport=httpx.MockTransport(handler))
 
 
-def ans(codes, fits=True, evidence="Acute cystitis", diagnosis="Acute cystitis"):
+def one(codes, fits=True, evidence="Acute cystitis", diagnosis="Acute cystitis"):
     return {"diagnosis": diagnosis, "other_names": [], "fits": fits, "codes": codes, "evidence": evidence}
+
+
+def ans(codes, **kw):
+    """What the AI sends back for a visit with one condition; `visit` is for several."""
+    return visit(one(codes, **kw))
+
+
+def visit(*conditions):
+    return {"conditions": list(conditions)}
 
 
 def post(client, text=NOTE, ai=False, **kw):
