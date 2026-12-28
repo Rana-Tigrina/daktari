@@ -4,27 +4,44 @@
   "first": 43,
   "top3": 55,
   "listed": 60,
-  "no_code": 0
+  "no_code": 0,
+  "sure": 27,
+  "sure_right": 27
  },
  "synth_v1_audited": {
   "notes": 114,
   "first": 70,
   "top3": 88,
   "listed": 99,
-  "no_code": 1
+  "no_code": 1,
+  "sure": 38,
+  "sure_right": 32
  },
  "synth_v2": {
   "notes": 125,
   "first": 73,
   "top3": 92,
   "listed": 111,
-  "no_code": 1
+  "no_code": 1,
+  "sure": 46,
+  "sure_right": 39
+ },
+ "fresh": {
+  "notes": 72,
+  "first": 28,
+  "top3": 42,
+  "listed": 55,
+  "no_code": 1,
+  "sure": 16,
+  "sure_right": 13
  },
  "no_condition": {
   "notes": 60,
   "first": 57,
   "top3": 57,
   "listed": 0,
-  "no_code": 57
+  "no_code": 57,
+  "sure": 0,
+  "sure_right": 0
  }
 }

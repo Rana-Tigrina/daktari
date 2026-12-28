@@ -13,6 +13,20 @@ from .text import clean, tokens
 MIN_NOTE, MAX_NOTE = 8, 12_000
 
 
+# What each level meant on test notes the engine had never seen (offline.py has the counts).
+SURE = {
+    "high": ("The search found one clear match, without AI. On our test notes, answers like this were right "
+             "about 8 times in 10. A trained coder should still confirm it."),
+    "medium": ("The search found a likely match, without AI. On our test notes, answers like this were right "
+               "about 4 times in 10. Compare it with the other possibilities."),
+    "type": ("The search is fairly sure of the condition, but not of its exact type. On our test notes, answers like "
+             "this named the right condition 8 times in 10 and the exact code 5 times in 10. Choose the type "
+             "your note supports."),
+    "low": ("The search is guessing here, without AI. On our test notes, answers like this were right only about "
+            "1 time in 4. Read the note again, or add the diagnosis in plain words."),
+}
+
+
 def category(code: str) -> str:
     return code.split(".", 1)[0]
 
@@ -41,7 +55,7 @@ class Service:
 
     def code(self, text: str, use_ai: bool = False, who: str = "cli", guard=None) -> dict:
         text = unescape(text)
-        base = offline.predict(self.mms, self.retriever, text)
+        base, sure = offline.answer(self.mms, self.retriever, text)
         codes, found, notice, unplaced = base, None, None, False
         if use_ai:
             notice = guard.ai_block(who) if guard and self.ai.available else None
@@ -52,7 +66,7 @@ class Service:
                 except AIUnavailable as e:
                     notice, unplaced = e.reason, isinstance(e, NothingFits)
         codes = list(dict.fromkeys(codes + base))[:3]
-        check, why = self._check(codes, base, found, unplaced)
+        check, why = self._check(codes, base, found, unplaced, sure)
         return {
             "engine": "ai" if found else "search", "notice": notice,
             "check": check, "why": why,
@@ -63,7 +77,7 @@ class Service:
         }
 
     def _check(self, codes: list[str], base: list[str], found: dict | None,
-               unplaced: bool = False) -> tuple[str, str]:
+               unplaced: bool = False, sure: str = "low") -> tuple[str, str]:
         """How much checking the first code needs, in words for someone who has never heard of
         the two methods behind it. Nothing here is ever "no need to check"."""
         if not codes:
@@ -73,8 +87,7 @@ class Service:
             return "review", ("The AI read this note and found no code that fits. This is only the closest match "
                               "from comparing the note with WHO's own terms. Read the note again before you use it.")
         if not found:
-            return "search", ("This code was found by comparing the note with WHO's own terms, without AI. "
-                              "Compare it with the other possibilities before you use it.")
+            return sure, SURE[sure]
         if not base or codes[0] == base[0]:
             if base and found["evidence"]:
                 return "agree", ("We checked the note in two different ways and got this code both times. "
