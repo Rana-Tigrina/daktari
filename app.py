@@ -79,7 +79,8 @@ def status():
 async def extract(request: Request):
     _, body = await admit(request, files.MAX_FILE)
     try:
-        return {"text": (await run_in_threadpool(files.extract, body))[:MAX_NOTE]}
+        text = await run_in_threadpool(files.extract, body)
+        return {"text": text[:MAX_NOTE], "cut": len(text) > MAX_NOTE}
     except files.BadFile as e:
         raise Reject(422, str(e)) from e
 
@@ -102,7 +103,7 @@ async def read_note(request: Request) -> tuple[str, str, dict]:
 async def preview(request: Request):
     """What the AI company would receive for this note. Nothing is sent to it here."""
     _, text, _ = await read_note(request)
-    return {"text": await run_in_threadpool(service.for_ai, text)}
+    return await run_in_threadpool(service.for_ai, text)
 
 
 @app.post("/api/code")

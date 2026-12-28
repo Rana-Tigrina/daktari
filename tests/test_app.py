@@ -2,11 +2,10 @@
 import io
 import json
 import zipfile
-from pathlib import Path
 
 import pytest
 
-from helpers import NOTE, ans, fake, post, svc
+from helpers import NOTE, ans, fake, notes, post, svc
 from daktari import files, guard as g, offline
 from daktari.llm import AIUnavailable, candidates, evidence_found
 from daktari.redact import redact
@@ -137,10 +136,12 @@ def test_hostile_files(client, data):
 
 
 def test_accuracy_floor():
-    """Guards the no-AI engine against a careless change (measured: 0.750 on dev)."""
-    rows = [json.loads(x) for x in open(Path(__file__).parent.parent / "data/notes/dev.jsonl")]
-    right = sum(offline.predict(svc.mms, svc.retriever, x["text"])[0] in x["gold"] for x in rows)
-    assert right / len(rows) >= 0.72
+    """A quick guard on one set. GitHub runs all of them with scripts/evaluate.py --check.
+    Measured 43 of 60. It was 44 until denied lists were read correctly: dev-011 had been right
+    only because night sweats and weight loss, which the note denies, were counted."""
+    rows = notes("dev")
+    right = sum(offline.predict(svc.mms, svc.retriever, x["text"])[:1] == x["gold"][:1] for x in rows)
+    assert right >= 41
 
 
 def test_meaning_search_links_languages():

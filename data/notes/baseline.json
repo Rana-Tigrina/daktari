@@ -1,0 +1,30 @@
+{
+ "dev": {
+  "notes": 60,
+  "first": 43,
+  "top3": 55,
+  "listed": 60,
+  "no_code": 0
+ },
+ "synth_v1_audited": {
+  "notes": 114,
+  "first": 70,
+  "top3": 88,
+  "listed": 99,
+  "no_code": 1
+ },
+ "synth_v2": {
+  "notes": 125,
+  "first": 73,
+  "top3": 92,
+  "listed": 111,
+  "no_code": 1
+ },
+ "no_condition": {
+  "notes": 60,
+  "first": 57,
+  "top3": 57,
+  "listed": 0,
+  "no_code": 57
+ }
+}

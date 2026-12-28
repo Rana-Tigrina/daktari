@@ -5,7 +5,7 @@ const EXAMPLES = {
   scribe: "Doctor: What brings you in?\nPatient: My right ear has been painful for two days and I can't hear well from it.\nDoctor: Any discharge, or swimming recently?\nPatient: No swimming. I had a cold last week.\nDoctor: The eardrum is red and bulging. This is an acute middle ear infection, acute otitis media. I'll give you amoxicillin and something for the pain.",
   swahili: "Mgonjwa wa miaka 30 ana homa, kikohozi cha wiki tatu, kutokwa jasho usiku na kupungua uzito. Makohozi: AFB positive.\nUtambuzi: kifua kikuu cha mapafu.\nMpango: kuanza dawa za TB, kupima VVU.",
 };
-const CHECK = { agree: "Good match", detail: "Check the exact type", review: "Check this one carefully", search: "Compare before using", none: "No matching code found" };
+const CHECK = { agree: "Good match", detail: "Check the exact type", review: "Check this one carefully", search: "Compare before using", none: "No code for this text" };
 
 function el(tag, props = {}, ...kids) {
   const n = Object.assign(document.createElement(tag), props);
@@ -26,7 +26,7 @@ const link = (c, text) => el("a", { href: c.browser, target: "_blank", rel: "noo
 
 function render(r) {
   const box = $("result");
-  const notice = r.notice ? el("p", { className: "notice", textContent: `${r.notice} This answer was made without AI.` }) : null;
+  const notice = r.notice ? el("p", { className: "notice", textContent: r.codes.length ? `${r.notice} This answer was made without AI.` : r.notice }) : null;
   const check = el("p", { className: `check ${r.check}` }, el("b", { textContent: CHECK[r.check] }), r.codes.length ? null : r.why);
   if (!r.codes.length) { box.replaceChildren(check, ...(notice ? [notice] : [])); return; }
   const advice = el("div", { className: "others" }, el("h2", { textContent: "Before you use this code" }), el("p", { className: "advice", textContent: r.why }));
@@ -36,6 +36,7 @@ function render(r) {
   if (r.evidence) fact("From the note", el("mark", { textContent: r.evidence }));
   if (r.diagnosis) fact("Condition the AI found", r.diagnosis);
   if (top.matched) fact("Matching WHO term", top.matched);
+  if (r.cut) fact("Long note", "The AI read its start, its end and the stated diagnosis, not all of it.");
   fact("Reference", link(top, "Open in the WHO browser"));
   const others = rest.length ? el("div", { className: "others" }, el("h2", { textContent: "Other possibilities" }),
     el("ul", {}, ...rest.map((c) => el("li", {}, el("b", { textContent: c.code }), link(c, c.title), copyButton(c.code))))) : null;
@@ -54,15 +55,22 @@ async function api(path, options) {
   if (!res.ok) throw new Error(data.error || "Something went wrong. Try again in a moment.");
   return data;
 }
+const MAX = 12000;
 function count() {
-  const n = $("text").value.length;
-  $("count").textContent = n ? `${n.toLocaleString("en")} / 12,000` : "";
+  const n = $("text").value.length, over = n > MAX;
+  $("count").textContent = n ? `${n.toLocaleString("en")} / 12,000${over ? ", too long" : ""}` : "";
+  $("count").classList.toggle("over", over);
+  $("sent").hidden = true;
 }
 async function upload(file) {
   $("error").textContent = "";
   if (file.size > 3e6) { $("error").textContent = "That file is over 3 MB. Upload a smaller one or paste the text."; return; }
   $("pick").disabled = true; $("pick").textContent = "Reading file";
-  try { $("text").value = (await api("/api/extract", { method: "POST", body: file, headers: { "Content-Type": "application/octet-stream" } })).text; count(); }
+  try {
+    const r = await api("/api/extract", { method: "POST", body: file, headers: { "Content-Type": "application/octet-stream" } });
+    $("text").value = r.text; count();
+    if (r.cut) $("error").textContent = "This file is longer than 12,000 characters, so only the first part was loaded. Check that the diagnosis is in it.";
+  }
   catch (e) { $("error").textContent = e.message; }
   $("pick").disabled = false; $("pick").textContent = "Upload a file"; $("file").value = "";
 }
@@ -76,6 +84,17 @@ for (const type of ["dragover", "dragleave", "drop"]) $("drop").addEventListener
   if (type === "drop" && e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]);
 });
 for (const b of document.querySelectorAll("[data-ex]")) b.onclick = () => { $("text").value = EXAMPLES[b.dataset.ex]; count(); $("error").textContent = ""; };
+// Shows the note after names and numbers are removed. Nothing goes to the AI company here.
+$("show").onclick = async () => {
+  const box = $("sent");
+  if (!box.hidden) { box.hidden = true; return; }
+  try {
+    const r = await api("/api/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: $("text").value }) });
+    box.replaceChildren(el("p", { textContent: r.cut ? "This note is long, so the AI gets its start, its end and the stated diagnosis." : "Check that no name is left. If one is, remove it in the note above." }),
+      el("pre", { textContent: r.text }));
+    box.hidden = false; $("error").textContent = "";
+  } catch (e) { $("error").textContent = e.message; }
+};
 // The server gives no progress figures, so the bar shows activity and not a percentage.
 function loading() {
   const text = el("p", { textContent: "Reading your note" });
@@ -93,6 +112,7 @@ $("form").onsubmit = async (e) => {
   if ($("go").disabled) return;
   $("error").textContent = "";
   if ($("text").value.trim().length < 8) { $("error").textContent = "Paste a note or upload a file first."; $("text").focus(); return; }
+  if ($("text").value.length > MAX) { $("error").textContent = "This note is longer than 12,000 characters. Send one visit at a time."; $("text").focus(); return; }
   const before = [...$("result").childNodes];
   $("go").disabled = true; $("go").textContent = "Finding codes";
   const stop = loading();

@@ -6,9 +6,11 @@ run inside a slim image with no network, and the LLM path does the real language
 from __future__ import annotations
 
 import re
-import unicodedata
 
-_WORD = re.compile(r"\w+")
+from .negation import drop_negated, fold
+
+# Hindi vowel signs are not "\w" in Python; without them every Hindi word falls apart.
+_WORD = re.compile(r"(?:\w|[\u0900-\u0963])+")
 _CJK = re.compile(r"[\u3400-\u9fff]")
 
 STOP = set(
@@ -226,19 +228,6 @@ SPELL = {
     "anaemic": "anaemia", "anemic": "anaemia", "obese": "obesity", "asthmatic": "asthma", "anesthesia": "anaesthesia", "estrogen": "oestrogen",
 }
 
-_NEG_EN = r"no(?! (?:known|clear|specific|further))|denies|denied|without|negative for|neg for|not(?! (?:specified|stated|known|otherwise|clear|elsewhere|yet|confirmed))|nil|absent|r/o|ruled out|excluded"
-# Swahili "hakuna" ("there is no") only. "hana" / "sina" ("has no" / "I have no") were dropped:
-# they are also names (Hana, Ibn Sina) and cut the clause after a patient's name.
-_NEG_TRIGGER_SW = re.compile(rf"\b({_NEG_EN}|hakuna)\b")
-_CLAUSE_END = re.compile(r"[.;:\n,]|\bbut\b|\blakini\b")  # lakini: Swahili "but"
-
-
-def fold(s: str) -> str:
-    """Lowercase and strip accents (so French/Spanish titles and notes still tokenise)."""
-    s = unicodedata.normalize("NFKD", s)
-    return "".join(ch for ch in s if not unicodedata.combining(ch)).lower()
-
-
 def stem(w: str) -> str:
     """Very light suffix stripping: enough to match plural/adjective variants."""
     w = SPELL.get(w, w)
@@ -278,30 +267,6 @@ def _words(s: str, expand: bool) -> list[str]:
             continue
         out.append(stem(w))
     return out
-
-
-def drop_negated(text: str) -> str:
-    """Remove the rest of a clause after a negation cue ('no vomiting, no cough')."""
-    trigger = _NEG_TRIGGER_SW
-    out = []
-    for line in text.split("\n"):
-        pieces = []
-        pos = 0
-        # Work on the folded line throughout: NFKD can change the length (Hangul, ligatures),
-        # so positions found in fold(line) must not be used to slice the original.
-        line = low = fold(line)
-        while True:
-            m = trigger.search(low, pos)
-            if not m:
-                pieces.append(line[pos:])
-                break
-            pieces.append(line[pos : m.start()])
-            end = _CLAUSE_END.search(low, m.end())
-            pos = end.start() if end else len(line)
-            if pos == len(line):
-                break
-        out.append("".join(pieces))
-    return "\n".join(out)
 
 
 _ASSESS = re.compile(

@@ -12,32 +12,41 @@ It runs with a free AI model when one is available, and on its own search engine
 
 Without AI, measured with `python scripts/evaluate.py`:
 
-| Notes | First code right | Right code in top 3 |
+| Notes | First code right (likely range) | Right code in top 3 |
 |---|---|---|
-| Clinic notes, 60, English | 75% (was 50%) | 92% (was 72%) |
-| Synthetic v1, 114, 8 languages | 60% (was 37%) | 75% (was 50%) |
-| **Synthetic v2, 125, 8 languages, held out** | **57%** (was 34%) | **72%** (was 46%) |
+| Clinic notes, 60, English | 72% (59% to 81%) | 92% |
+| Synthetic v1, 114, 8 languages | 61% (52% to 70%) | 77% |
+| **Synthetic v2, 125, 8 languages, held out** | **58%** (50% to 67%) | **74%** |
+| Text with no illness in it, 60 | 95% correctly get no code | |
 
-"Was" is the first version of the search engine. The first two sets were used for tuning, so
-v2 is the fair number. It covers every chapter of ICD-11 and is harder than everyday clinic work.
+The range is the 95% margin of error: on 125 notes, "58%" cannot be told apart from 50% or 67%.
+The first two sets were used for tuning, so v2 is the fair number. It covers every chapter of
+ICD-11 and is harder than everyday clinic work. Half of the no-illness texts were used to choose
+the cut-off; on the other half 27 of 30 get no code. The numbers move by a note or two between
+processors, because of the 8-bit embedding model.
 
-With AI: **not measured yet** for this model. Run `python scripts/evaluate.py --ai dev --limit 40`
-with a key; the free limits make it slow.
+GitHub reruns the tests and these numbers on every push (`.github/workflows/checks.yml`) and
+shows a red cross if a set loses more than two right answers.
+
+With AI: **not measured yet**.
 
 ## How it works
 
 1. **Search.** Every WHO title, index term and inclusion (763,000 of them, in 8 languages) is
    scored on how much of the note it catches and how much of the *term* is covered. A plain
    "gastritis" therefore beats "chronic atrophic gastritis" when the note says no more.
-   The stated diagnosis counts most, treatment counts least, and negated findings are dropped.
+   The stated diagnosis counts most, treatment counts least, and denied findings are dropped
+   ("no fever, cough or rash", "malaria ruled out", "Any cough? No."), in the languages above.
    A small embedding model (IBM Granite, running on the same server) then adds a score for
-   *meaning*, which catches conditions described in other words.
+   *meaning*, which catches conditions described in other words. If nothing in the text comes
+   close to any WHO term, there is no code.
 2. **AI, one call.** Qwen 3.8 27B on Groq gets the note and 32 candidates and can only pick from
    that list. It asks for a second search only when nothing fits.
 3. **Check.** The page says, in plain words, whether both methods gave the same answer. A quote is shown only if it is really
    in the note.
 
-If the AI is slow, wrong, out of quota or switched off, the search answer is returned.
+If the AI is slow, out of quota or switched off, the search answer is returned. If the AI says that
+nothing fits, the page says so.
 
 ## Run it
 
@@ -65,8 +74,11 @@ For AI, copy `.env.example` to `.env` and paste your key after `GROQ_API_KEY=`. 
 - Without Redis these counts are kept per server instance, so they are approximate.
 - The embedding model runs on this server, so it sends nothing anywhere. `SEMANTIC=0` turns it off.
 - Notes are handled in memory and not saved or logged by this code. With AI on, the note goes to
-  Groq in the US. Labelled names, phone numbers, emails and ID numbers are removed first, but
-  names in running text are not caught. Do not submit identifiable patient data.
+  Groq in the US. Labelled and titled names, names next to an age, phone numbers, emails, addresses, birth dates
+  and ID numbers are removed first. "See what the AI would receive" shows the result. A name in
+  running text can still be missed, so do not submit identifiable patient data.
+- Notes over 5,000 characters are shortened for the AI: the start, the end and the stated
+  diagnosis. The page says when that happened.
 - Scans and photos are not read; the file must contain text.
 
 ## What is in here
