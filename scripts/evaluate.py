@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-SETS = ["dev", "synth_v1_audited", "synth_v2", "no_condition"]
+SETS = ["dev", "synth_v1_audited", "synth_v2", "fresh", "no_condition"]
 BASELINE = ROOT / "data" / "notes" / "baseline.json"
 _engine = {}
 
@@ -35,8 +35,8 @@ def interval(right: int, n: int, z: float = 1.96) -> tuple[float, float]:
 
 def score(rows: list[dict], out: list[dict]) -> dict:
     """first: the first code is right. listed: a right code is among the ones offered to the AI.
-    For text with no condition, no code is the right answer."""
-    s = dict(notes=len(rows), first=0, top3=0, listed=0, no_code=0)
+    sure: the page says "Likely right". For text with no condition, no code is the right answer."""
+    s = dict(notes=len(rows), first=0, top3=0, listed=0, no_code=0, sure=0, sure_right=0)
     for x, o in zip(rows, out):
         gold, codes = set(x["gold"]), o["codes"]
         s["no_code"] += not codes
@@ -45,6 +45,9 @@ def score(rows: list[dict], out: list[dict]) -> dict:
             s["top3"] += not codes
             continue
         s["first"] += bool(codes) and codes[0] in gold
+        if o.get("level") == "high":
+            s["sure"] += 1
+            s["sure_right"] += codes[0] in gold
         s["top3"] += bool(gold & set(codes[:3]))
         s["listed"] += bool(gold & set(o["list"]))
     return s
@@ -77,14 +80,15 @@ def _search(text: str) -> dict:
     from daktari import offline
     from daktari.llm import candidates
     m, r = _engine["mms"], _engine["r"]
-    return {"codes": offline.predict(m, r, text), "list": candidates(m, r, text)}
+    codes, level = offline.answer(m, r, text)
+    return {"codes": codes, "level": level, "list": candidates(m, r, text)}
 
 
 def line(name: str, lang: str, s: dict) -> str:
     n = s["notes"]
     lo, hi = interval(s["first"], n)
     return (f"{name:17s} {lang:11s} n={n:3d}  first {s['first'] / n:4.0%} ({lo:.0%} to {hi:.0%})  top-3 {s['top3'] / n:4.0%}"
-            f"  on AI list {s['listed'] / n:4.0%}  no code {s['no_code']}")
+            f"  on AI list {s['listed'] / n:4.0%}  no code {s['no_code']:2d}  sure and right {s['sure_right']}/{s['sure']}")
 
 
 def main() -> None:

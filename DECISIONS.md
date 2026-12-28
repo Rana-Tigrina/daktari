@@ -88,3 +88,20 @@ can be switched off, which keeps the note on this server.
   counted. The code was not bent to win it back.
 - **Names.** A word counts as clinical, not a name, if WHO uses it in 20 terms or more. That keeps
   "Hodgkin Lymphoma, 45M" and removes "John Smith, 45M".
+
+## D9. A fresh test set, and saying how sure the search is (28 December 2026)
+- **Why a new set.** v2 had been scored several times while decisions were made, so it was no longer
+  untouched. `fresh.jsonl` has 72 codes drawn at random (none used before) and notes written by a
+  separate model session that saw only the codes, not this project. The result, 39%, is clearly
+  below v2's 58%. It is reported first because it is the honest answer to "how good is it?".
+- **Weak labels in it.** The writer flagged about ten vague codes (for example MC21.Z and FB80.Z)
+  as hard to write for. They were kept: removing notes after seeing the score would bend it.
+- **How sure.** Eleven signals were tried on dev and v1: the lead over the second and third code,
+  closeness in meaning, whether the diagnosis was found, whether both searches agree, and others.
+  The two leads alone gave an AUC of 0.84 in 10-fold cross-validation; all eleven gave 0.84 too.
+  (AUC: the chance that a right answer gets a higher score than a wrong one. 0.5 is a coin toss.)
+  Two weights can be explained and cannot overfit much, so two it is. AUC on v2 and fresh: 0.78.
+  When the first two codes are the same condition, the page says that only the type is open. On v2
+  and fresh those answers named the right condition 36 of 45 times, but the exact code 23 of 45.
+- **Model settings.** gpt-oss and Qwen take different reasoning options, and Groq refuses the wrong
+  ones, so each family has its own. The model name stays a setting (`GROQ_MODEL`).

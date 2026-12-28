@@ -5,7 +5,7 @@ const EXAMPLES = {
   scribe: "Doctor: What brings you in?\nPatient: My right ear has been painful for two days and I can't hear well from it.\nDoctor: Any discharge, or swimming recently?\nPatient: No swimming. I had a cold last week.\nDoctor: The eardrum is red and bulging. This is an acute middle ear infection, acute otitis media. I'll give you amoxicillin and something for the pain.",
   swahili: "Mgonjwa wa miaka 30 ana homa, kikohozi cha wiki tatu, kutokwa jasho usiku na kupungua uzito. Makohozi: AFB positive.\nUtambuzi: kifua kikuu cha mapafu.\nMpango: kuanza dawa za TB, kupima VVU.",
 };
-const CHECK = { agree: "Good match", detail: "Check the exact type", review: "Check this one carefully", search: "Compare before using", none: "No code for this text" };
+const CHECK = { agree: "Both methods agree", detail: "Check the exact type", review: "Check this one carefully", high: "Likely right", type: "Check the exact type", medium: "Compare before using", low: "Only a guess", none: "No code for this text" };
 
 function el(tag, props = {}, ...kids) {
   const n = Object.assign(document.createElement(tag), props);

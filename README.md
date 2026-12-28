@@ -16,19 +16,34 @@ Without AI, measured with `python scripts/evaluate.py`:
 |---|---|---|
 | Clinic notes, 60, English | 72% (59% to 81%) | 92% |
 | Synthetic v1, 114, 8 languages | 61% (52% to 70%) | 77% |
-| **Synthetic v2, 125, 8 languages, held out** | **58%** (50% to 67%) | **74%** |
+| Synthetic v2, 125, 8 languages, held out | 58% (50% to 67%) | 74% |
+| **Fresh, 72, 8 languages, written last and never tuned on** | **39%** (28% to 50%) | **58%** |
 | Text with no illness in it, 60 | 95% correctly get no code | |
 
 The range is the 95% margin of error: on 125 notes, "58%" cannot be told apart from 50% or 67%.
-The first two sets were used for tuning, so v2 is the fair number. It covers every chapter of
-ICD-11 and is harder than everyday clinic work. Half of the no-illness texts were used to choose
-the cut-off; on the other half 27 of 30 get no code. The numbers move by a note or two between
-processors, because of the 8-bit embedding model.
+**Fresh is the fairest number.** It was written on 28 December 2026 by a model that had not seen this
+project, for randomly drawn codes, and it is hard on purpose: rare conditions, two notes in three
+not in English. Everyday clinic notes are nearer the first row.
+
+### It knows when it is guessing
+
+The page says how sure the search is. On the 197 notes it was not fitted on (v2 and fresh):
+
+| The page says | How often | Exact code right |
+|---|---|---|
+| Likely right | 31% of notes | 84% (52 of 62) |
+| Check the exact type | 23% | 51% (23 of 45), right condition 80% |
+| Compare before using | 15% | 41% (12 of 29) |
+| Only a guess | 31% | 23% (14 of 61) |
 
 GitHub reruns the tests and these numbers on every push (`.github/workflows/checks.yml`) and
 shows a red cross if a set loses more than two right answers.
 
-With AI: **not measured yet**.
+### With AI
+
+**Not measured yet.** `python scripts/measure_ai.py` does it with your own key. It stops at Groq's
+daily limit and goes on where it stopped the next day, or takes minutes on a paid plan. It also
+shows how often "Both methods agree" is right. Add `--model openai/gpt-oss-120b` to compare models.
 
 ## How it works
 
