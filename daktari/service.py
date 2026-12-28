@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 from . import offline
-from .llm import AIUnavailable, GroqCoder
+from .llm import AIUnavailable, GroqCoder, NothingFits
 from .mms import MMS
 from .redact import redact
 from .retrieve import Retriever, load_synonyms
@@ -34,8 +34,8 @@ class Service:
 
     def code(self, text: str, use_ai: bool = False, who: str = "cli", guard=None) -> dict:
         text = unescape(text)
-        base = [c for c, _ in offline.rank(self.mms, self.retriever, text, 3)]
-        codes, found, notice = base, None, None
+        base = offline.predict(self.mms, self.retriever, text)
+        codes, found, notice, unplaced = base, None, None, False
         if use_ai:
             notice = guard.ai_block(who) if guard and self.ai.available else None
             if not notice:
@@ -43,9 +43,9 @@ class Service:
                     found = self.ai.code(redact(text), guard.ai_global_ok if guard else (lambda: True))
                     codes = found["codes"]
                 except AIUnavailable as e:
-                    notice = e.reason
+                    notice, unplaced = e.reason, isinstance(e, NothingFits)
         codes = list(dict.fromkeys(codes + base))[:3]
-        check, why = self._check(codes, base, found)
+        check, why = self._check(codes, base, found, unplaced)
         return {
             "engine": "ai" if found else "search", "notice": notice,
             "check": check, "why": why,
@@ -54,11 +54,16 @@ class Service:
             "codes": [self._describe(c, text) for c in codes],
         }
 
-    def _check(self, codes: list[str], base: list[str], found: dict | None) -> tuple[str, str]:
+    def _check(self, codes: list[str], base: list[str], found: dict | None,
+               unplaced: bool = False) -> tuple[str, str]:
         """How much checking the first code needs, in words for someone who has never heard of
         the two methods behind it. Nothing here is ever "no need to check"."""
         if not codes:
-            return "none", "Add the diagnosis or main complaint to the note and try again."
+            return "none", ("We found no condition in this text, so there is no code to give. "
+                            "If it is a visit note, add the diagnosis or main complaint and try again.")
+        if unplaced:
+            return "review", ("The AI read this note and found no code that fits. This is only the closest match "
+                              "from comparing the note with WHO's own terms. Read the note again before you use it.")
         if not found:
             return "search", ("This code was found by comparing the note with WHO's own terms, without AI. "
                               "Compare it with the other possibilities before you use it.")

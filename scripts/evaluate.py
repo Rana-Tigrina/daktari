@@ -43,13 +43,13 @@ for name in a.sets:
                 failed += 1
                 print(x["id"], e.reason, file=sys.stderr)
             else:
-                if codes[0] == base[0]:
+                if codes[:1] == base[:1]:
                     agree[0] += 1
                     agree[1] += codes[0] in gold
             time.sleep(a.pause)
         for k in ("all", x.get("lang", "English")):
             by[k][0] += 1
-            by[k][1] += codes[0] in gold
+            by[k][1] += bool(codes) and codes[0] in gold
             by[k][2] += bool(gold & set(codes[:3]))
     for lang, (n, t1, t3) in sorted(by.items(), key=lambda v: -v[1][0]):
         print(f"{name:17s} {lang:11s} n={n:3d}  top-1 {t1 / n:.3f}  top-3 {t3 / n:.3f}")

@@ -1,52 +1,15 @@
 """Behaviour that must hold on a public site. Groq is replaced by a fake; no network is used."""
 import io
 import json
-import sys
 import zipfile
 from pathlib import Path
 
-import httpx
 import pytest
-from fastapi.testclient import TestClient
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import app as web  # noqa: E402
-from daktari import files, guard as g, offline  # noqa: E402
-from daktari.llm import AIUnavailable, GroqCoder, candidates, evidence_found  # noqa: E402
-from daktari.redact import redact  # noqa: E402
-
-NOTE = "S: burning on urination x3/7, no fever.\nA: Acute cystitis.\nP: Nitrofurantoin 100mg BD x5/7."
-svc = web.service
-
-
-def fake(answers, seen=None):
-    """A Groq stand-in that replies with each answer in turn (dict = content, int = status)."""
-    it = iter(answers)
-
-    def handler(req):
-        if seen is not None:
-            seen.append(json.loads(req.content))
-        a = next(it)
-        if isinstance(a, int):
-            return httpx.Response(a, headers={"retry-after": "40"}, json={})
-        content = a if isinstance(a, str) else json.dumps(a)
-        return httpx.Response(200, json={"choices": [{"message": {"content": content}}], "usage": {"total_tokens": 9}})
-    return GroqCoder(svc.mms, svc.retriever, key="test", transport=httpx.MockTransport(handler))
-
-
-def ans(codes, fits=True, evidence="Acute cystitis", diagnosis="Acute cystitis"):
-    return {"diagnosis": diagnosis, "other_names": [], "fits": fits, "codes": codes, "evidence": evidence}
-
-
-@pytest.fixture
-def client(monkeypatch):
-    monkeypatch.setattr(web, "guard", g.Guard(g.Counter()))
-    monkeypatch.setattr(svc, "ai", fake([]))
-    return TestClient(web.app)
-
-
-def post(client, text=NOTE, ai=False, **kw):
-    return client.post("/api/code", json={"text": text, "ai": ai}, **kw)
+from helpers import NOTE, ans, fake, post, svc
+from daktari import files, guard as g, offline
+from daktari.llm import AIUnavailable, candidates, evidence_found
+from daktari.redact import redact
 
 
 def test_no_ai_answer_is_explained(client):

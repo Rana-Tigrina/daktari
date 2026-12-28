@@ -63,13 +63,15 @@ class Semantic:
         self.start = z["start"]
         self.encode = Encoder()
 
-    def scores(self, text: str) -> np.ndarray:
+    def scores(self, text: str) -> tuple[np.ndarray, float]:
+        """A score per code, and how close the best sentence came to any WHO term (0 to 1)."""
         note = sections(gloss(text))[0][:MAX_NOTE]
         body = sections(clean(text))[0]
         sents = [s.strip() for s in _SPLIT.split(body) if len(s.strip()) > 7][:MAX_SENTENCES]
         # best term per code, then for sentences the best sentence
         sim = np.maximum.reduceat(self.encode([note] + sents) @ self.vectors.T, self.start, axis=1)
-        return W_NOTE * _spread(sim[0]) + W_SENTENCE * _spread(sim[1:].max(0) if sents else sim[0])
+        close = sim[1:].max(0) if sents else sim[0]
+        return W_NOTE * _spread(sim[0]) + W_SENTENCE * _spread(close), float(close.max()) if sents else 0.0
 
 
 def load(leaves: list[str]) -> Semantic | None:

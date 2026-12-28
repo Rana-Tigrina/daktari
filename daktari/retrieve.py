@@ -33,6 +33,10 @@ class Params:
     phrase: float = 2.0    # share of the phrase score against bm25
     cover: float = 0.75    # how hard uncovered term words are punished
     title: float = 1.1     # bonus for matching the official title rather than a synonym
+    # Is there a condition in the text at all? Chosen on dev, synth_v1 and half of no_condition.
+    close: float = 0.835   # a sentence this close in meaning to a WHO term, or
+    whole: float = 9.0     # a WHO term found in full whose words carry this much weight, or
+    words: float = 16.0    # without the model: a term match this strong
 
 
 @lru_cache(maxsize=1)
@@ -71,11 +75,12 @@ class Retriever:
                 q[t] = max(q[t], self.p.dx)
         return dict(q)
 
-    def _word_scores(self, q: dict[str, float]) -> np.ndarray | None:
+    def _word_scores(self, q: dict[str, float]) -> tuple[np.ndarray | None, float, float]:
+        """Scores per code, the weight of the heaviest WHO term found in full, and the best match."""
         p = self.p
         ids = [(self.vocab[t], w) for t, w in q.items() if t in self.vocab]
         if not ids:
-            return None
+            return None, 0.0, 0.0
         n = len(self.leaves)
         bm = np.zeros(n, np.float32)
         got = np.zeros(len(self.term_code), np.float32)     # weighted idf caught by each term
@@ -90,10 +95,12 @@ class Retriever:
             cov[t] += self.idf[i]
         hit = np.nonzero(got)[0]
         val = got[hit] * (cov[hit] / self.term_mass[hit]) ** p.cover
+        whole = float(cov[hit][cov[hit] > 0.99 * self.term_mass[hit]].max(initial=0.0))
+        best = float(val.max())
         val *= np.where(self.term_title[hit], p.title, 1.0)
         ph = np.zeros(n, np.float32)
         np.maximum.at(ph, self.term_code[hit], val)
-        return bm / max(1e-6, float(bm.max())) + p.phrase * ph / max(1e-6, float(ph.max()))
+        return bm / max(1e-6, float(bm.max())) + p.phrase * ph / max(1e-6, float(ph.max())), whole, best
 
     def _top(self, score: np.ndarray | None, k: int) -> list[tuple[str, float]]:
         if score is None:
@@ -103,12 +110,22 @@ class Retriever:
         top = top[np.lexsort((top, -score[top]))]
         return [(self.leaves[i], float(score[i])) for i in top if score[i] > 0]
 
-    def search(self, text: str, k: int = 50) -> list[tuple[str, float]]:
-        score = self._word_scores(self.query_weights(text))
+    def look(self, text: str, k: int = 50) -> tuple[list[tuple[str, float]], bool]:
+        """The best codes, and whether the text holds a condition at all. Scores only compare
+        codes with each other, so "I love pizza" also has a best code: the second value is what
+        tells the two apart."""
+        score, whole, best = self._word_scores(self.query_weights(text))
+        found = whole >= self.p.whole
         if self.semantic and text.strip():
-            meaning = self.semantic.scores(text)
+            meaning, close = self.semantic.scores(text)
+            found = found or close >= self.p.close
             score = meaning if score is None else score / max(1e-6, float(score.max())) + meaning
-        return self._top(score, k)
+        elif not self.semantic:
+            found = found or best >= self.p.words
+        return self._top(score, k), found
+
+    def search(self, text: str, k: int = 50) -> list[tuple[str, float]]:
+        return self.look(text, k)[0]
 
     def search_terms(self, terms: list[str], k: int = 50) -> list[tuple[str, float]]:
         """Search with short diagnosis phrases (e.g. the AI's English wording)."""
@@ -116,4 +133,4 @@ class Retriever:
         for rank, term in enumerate(terms):
             for t in tokens(term):
                 q[t] = max(q.get(t, 0.0), 1.0 / (1 + 0.5 * rank))
-        return self._top(self._word_scores(q), k)
+        return self._top(self._word_scores(q)[0], k)
