@@ -27,7 +27,7 @@ def _rx(*parts: str) -> re.Pattern:
 
 
 # "No relief", "not sleeping", "without treatment": the finding after these words is present.
-_NO = r"no(?! (?:known|clear|specific|further|relief|change|improvement|better|response)\b)"
+_NO = r"no(?! (?:known|clear|specific|further|relief|change|improvement|better|response|longer)\b)"
 _CUE = [
     r"without(?! (?:treatment|medication|relief|improvement|warning)\b)", r"nil(?! by\b)", "absent", "r/o", "negative for",
     "neg for", "ruled out", "excluded",
@@ -36,15 +36,21 @@ _CUE = [
     "hakuna", r"pas d(?:e\b|['’])", "aucune?", r"sans(?! (?:traitement|amelioration)\b)", "absence de",
     r"sin(?! (?:tratamiento|mejoria)\b)", "ausencia de", r"nao(?! (?:melhor|dorm|control|consegu))", r"sem(?! (?:tratamento|melhora)\b)",
     r"kein(?:e|en|er|em|es)?(?! besserung\b)", "ohne", r"nicht(?! (?:besser|kontrolliert|bekannt|schlaf))",
+    "never had", "never", r"no longer(?: (?:has|have|had)\b)?", "no evidence of", "rule out",
     r"(?:isn|wasn)['’]t(?! (?:real|working|helping|better|sure|controlled|improving|settling|healing)\b)",
     "و?لا يوجد", "و?لا توجد", "و?بدون", "و?ليس", "बिना",
 ]
-_DENY = ["denies", "denied", "denying", "nie", "niega", "nega", "verneint", "و?ينفي", "و?تنفي", "و?نفى"]
+_DENY = ["exclude", "denies", "denied", "denying", "nie", "niega", "nega", "verneint", "و?ينفي", "و?تنفي", "و?نفى"]
 _CUES, _CUES_PT = _rx(_NO, *_CUE, *_DENY), _rx(*_CUE, *_DENY)
 _DENIES = _rx(*_DENY)
 _AFTER = _rx("(?:is |was |has been |have been |were )?(?:ruled out|excluded|unlikely)", r"(?:tests?|smears?|screen|rdt|swab|culture) (?:is |was |were |came back )?neg(?:ative)?", r"का (?:टेस्ट|जाँच|जांच) नेगेटिव",
              "descartad[oa]s?", "ausgeschlossen",
              "exclue?s?", "ecartee?s?", r"नहीं(?! (?:हो|पा|आ|रह))", r"नही(?! (?:हो|पा|आ|रह))")
+# "HIV negative", "malaria neg" at the end of a piece. Not "gram negative sepsis": there it describes the next word.
+_NEGATIVE = re.compile(r"(?<!gram)(?<!triple)(?<!receptor)\s+(?:is |was )?neg(?:ative)?\s*$")
+_JOIN = re.compile(r".*\b(?:and|with|but|y|et|und|e|con|avec|mit|com)\b")
+_COLON_DENIAL = re.compile(r"\b(?:ruled? out|excluded?|r/o|negative for|denies)\s*:\s*")
+_COLON_NEGATIVE = re.compile(r"(\w)\s*:\s*(neg(?:ative)?)\b")
 _OR = _rx("or", "nor", "ou", "ni", "oder", "o", "au", "أو", "ولا", "या")
 _TURN = _rx("but", "however", "has", "reports?", "presents?", "complains?", "pero", "aber", "lakini", "لكن", "लेकिन", "tiene", "hat")
 _TURN_FR, _TURN_PT = _rx("mais"), _rx("mas")
@@ -82,6 +88,11 @@ def _sentence(s: str, cues: re.Pattern, turn: list[re.Pattern]) -> str:
             out.append("")
             i += 1
             continue
+        if _NEGATIVE.search(p):
+            before = _JOIN.match(p)
+            out.append(before.group(0) if before else "")
+            i += 1
+            continue
         m = cues.search(p)
         if not m:
             out.append(p)
@@ -110,6 +121,7 @@ def _sentence(s: str, cues: re.Pattern, turn: list[re.Pattern]) -> str:
 def drop_negated(text: str) -> str:
     """The note without its denied findings, folded to lower case without accents."""
     text = _answered_no(fold(text))
+    text = _COLON_NEGATIVE.sub(r"\1 \2", _COLON_DENIAL.sub("denies ", text))      # "Ruled out: fracture", "HIV: negative"
     portuguese = len(_PORTUGUESE & set(re.findall(r"\w+", text))) >= 2
     cues, turn = (_CUES_PT, [_TURN, _TURN_PT]) if portuguese else (_CUES, [_TURN, _TURN_FR])
     return "\n".join("".join(p if k % 2 else _sentence(p, cues, turn) for k, p in enumerate(_SENTENCE.split(line)))

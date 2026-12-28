@@ -46,9 +46,10 @@ def category(code: str) -> str:
 def unescape(text: str) -> str:
     """Notes copied out of JSON or logs carry line breaks as the two characters \\n. Without
     real lines, the search cannot see where the assessment or the plan starts."""
-    if "\n" in text.strip():
-        return text
-    return re.sub(r"(?:\\r)?\\n", "\n", text).replace('\\"', '"')
+    if "\n" not in text.strip():
+        text = re.sub(r"(?:\\r)?\\n", "\n", text).replace('\\"', '"')
+    # Long runs of blank space say nothing, and some patterns get very slow on them.
+    return re.sub(r"\s*\n\s*\n\s*", "\n\n", re.sub(r"[^\S\n]{3,}", "  ", text))
 
 
 class Service:
@@ -79,7 +80,7 @@ class Service:
                     notice, unplaced = e.reason, isinstance(e, NothingFits)
         if found:
             out = [self._from_ai(x, search, i == 0) for i, x in enumerate(found)]
-            have = {category(c) for x in found for c in x["codes"]}
+            have = {category(x["codes"][0]) for x in found}
             out += [self._from_search(x, "left_out", LEFT_OUT) for x in search
                     if x["level"] == "named" and category(x["codes"][0]) not in have]
         else:

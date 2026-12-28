@@ -15,6 +15,7 @@ import numpy as np
 
 from .mms import MMS
 from .retrieve import Retriever
+from .negation import fold
 from .text import _SPOKEN_DX, _WORD, ABBREV, clean, gloss, tokens
 
 MAX_WORDS, MAX_REPEATS = 6, 20
@@ -29,16 +30,26 @@ NEEDS_STATING = {"18", "20", "22"}   # pregnancy, malformations, injuries: too e
 _CLAUSE = re.compile(r"[\n;?!।؟:,]+|\.(?!\d)|\s[-–]+>?\s|->|\s[+/]\s")
 _LABEL_A = r"(?:a|a/p|ax|assessment|assessment (?:and|&) plan|imp|impression|impression (?:and|&) plan|dx|dg|ddx|diagnos[a-z]*|hd|hd e conduta|problems?|tathmini|utambuzi|التشخيص|निदान)"
 _LABEL_X = r"(?:s|o|p|rx|tx|plan|plano|cat|subjective|objective|hpi|hda|ef|exam|o/e|labs?|ix|investigations|meds|pmh|treatment|management|mpango|الخطة|योजना)"
-_HEAD = re.compile(rf"(?:(?<=\n)|(?<=[.;]\s)|(?<=\|\s)|^)\s*(?:(?P<a>{_LABEL_A})|(?P<x>{_LABEL_X}))\s*(?::|-(?=\s)|(?=\n)|(?<=dx)\s)", re.M)
+_HEAD = re.compile(rf"(?:(?<=\n)|(?<=[.;]\s)|(?<=\|\s)|^)[ \t]*(?:(?P<a>{_LABEL_A})|(?P<x>{_LABEL_X}))[ \t]*(?::|-(?=\s)|(?=\n)|(?<=dx)\s)", re.M)
 # Past, or somebody else's: the whole sentence is about that.
-_NOT_NOW = re.compile(r"\b(?:in (?:19|20)\d\d|history of|hx of|previous(?:ly)?|fully recovered|mother|father|brother|sister|"
-                      r"uncle|aunt|grand(?:mother|father|parents?|ma|pa)|family history|fam hx|fhx?|pere|mere|padre|madre|pai|mae|vater|mutter|antecedent\w*|"
-                      r"treated (?:for|once|twice|before)|last (?:wk|week|month|year) for|warned)\b|\u091a\u093e\u091a\u093e")
-# Named only as a worry, a vaccine or a test: true of the clause, not of the sentence.
+_KIN = r"(?:mother|father|mum|mom|dad|brother|sister|uncle|aunt|cousin|grand(?:mother|father|parents?|ma|pa)|pere|mere|padre|madre|pai|mae|vater|mutter)"
+_NOT_NOW = re.compile(
+    r"\b(?:history of|hx of|h/o|previous(?!ly)|previously (?:had|treated)|fully recovered|family (?:history|hx)|fam hx|fhx|fh(?!\s*\d)|antecedent\w*|"
+    rf"{_KIN}(?:['’]s\b|\s(?:also |who |\w+ )?(?:has|had|have|died|is|was|with|a eu|avait|tiene|tuvo|tem|teve|hat|hatte)\b)|"
+    r"treated (?:for|once|twice|before)|last (?:wk|week|month|year) for|warned|"
+    r"(?:return|come back|back|call|seek help|go to) (?:\w+ ){0,4}if|counsell?ed (?:about|on|re))\b|\u091a\u093e\u091a\u093e|"
+    r"^[^,]*,? (?:now |fully |completely )?resolved\s*$")
+_YEAR, _STILL = re.compile(r"\bin (?:19|20)\d\d\b"), re.compile(r"\b(?:diagnos\w*|dx|since|known|still|ongoing|on)\b")
+# Named only as a worry, a vaccine, a test or a possibility: true of the clause, not of the sentence.
 _ONLY_NAMED = re.compile(r"\b(?:jabs?|vaccin\w*|risk|screen\w*|worried|scared|afraid|to prevent|in case|if|si|signs?|"
+                         r"suspected|suspicion|possible|possibly|counsell?\w*|"
                          r"test\w*|serolog\w*|neg|negative|normal\w*|no known|referral|ni \d+|gota (?:espessa|gruesa))\b|डर")
+# "This looks like gastroenteritis, since his cousin had it too": still the diagnosis.
+_VERDICT = re.compile(r"\b(?:this is|this looks like|my assessment|consistent with|i think|diagnosis is)\b|" + rf"^\W*{_LABEL_A}\s*:")
+_UNSURE = re.compile(r"^\W*(?:\w+\s*:\s*)?(?:\?|(?:suspected|possible|possibly|query)\b)")
+_MAYBE = re.compile(r"(?:(?<=[\s:,(])|^)\?\s*(?=[^\W\d_])")                      # "?PE"
 _SPOKEN = re.compile(_SPOKEN_DX.pattern + r"|\b(?:that's|that is|you're|i'd call it)\s+([^.?!\n]+)", re.I)
-_ITEM = re.compile(r"^\s*(?:[-•*]|\d+\s*[.)/])?\s*([^\n.:;]{2,60}?)\s*(?:\s[-–]+>?\s|:\s|->).{8,}$", re.M)
+_ITEM = re.compile(r"^[ \t]*(?:[-•*]|\d+[ \t]*[.)/])?[ \t]*([^\n.:;]{2,60}?)[ \t]*(?:\s[-–]+>?\s|:\s|->).{8,}$", re.M)
 _AGE = re.compile(r"\b(\d{1,2})\s*(?:-?\s*(?:years?|yrs?|yr)[- ]?(?:old)?|y/?o|[mf]\b|ans|anos|jahre|साल|वर्ष|سنة)|\b(?:h|f|homme|femme)\s(\d\d) ans")
 _QUESTION = re.compile(r"(?:^|(?<=[.!?؟।\n:]))[^.!?؟।\n:]*+[?؟]")
 
@@ -51,6 +62,24 @@ class Mention:
     stated: bool                      # stands in the assessment, or the doctor says "this is ..."
     clause: str
     others: list[str] = field(default_factory=list)
+    words: str = ""                   # as the note itself writes it
+
+
+def _elsewhere(sentence: str) -> bool:
+    """Is this sentence (folded) about the past, a relative or a warning, not about today's patient?"""
+    sentence = re.sub(r"\([^)]*\)", " ", sentence)       # "deafness, likely genetic (family hx)" is about the patient
+    return bool(_NOT_NOW.search(sentence) or _YEAR.search(sentence) and not _STILL.search(sentence))
+
+
+def about_today(text: str, sure: bool) -> str:
+    """The note without those sentences, for the whole-note search. The whole note if nothing is left.
+    `sure`: the note states a condition, so sentences that only suspect one can go too."""
+    parts = re.split(r"(\n|[.;](?!\d))", text)
+
+    def drop(p: str) -> bool:
+        return not _VERDICT.search(p) and (_elsewhere(p) or sure and bool(_UNSURE.search(p)))
+    kept = "".join(p for i, p in enumerate(parts) if i % 2 or not drop(fold(p)))
+    return kept if len(re.findall(r"\w+", kept)) > 1 else text
 
 
 def _forms(w: str) -> list[str]:
@@ -71,7 +100,7 @@ def _closest(places: list[list[int]]) -> list[int]:
 
 def clauses(text: str) -> list[tuple[str, bool, int]]:
     """(clause, is it part of the assessment, sentence number) for cleaned text."""
-    text = _QUESTION.sub(" ", text)
+    text = _QUESTION.sub(" ", _MAYBE.sub("possible ", text))
     marks = [(0, 0, False)] + [(m.start(), m.end(), bool(m.group("a"))) for m in _HEAD.finditer(text)]
     # "HTN - swap to ...", one to a line, is a problem list even without a heading.
     heads = [m.span(1) for m in _ITEM.finditer(text) if not _HEAD.match(m.group(0).strip())]
@@ -81,7 +110,7 @@ def clauses(text: str) -> list[tuple[str, bool, int]]:
         part = text[start:end]
         spoken = [m.span(1) if m.group(1) else m.span(2) for m in _SPOKEN.finditer(part)]
         for sentence in re.finditer(r"(?:[^.;\n]|\.(?=\d))+", part):
-            if _NOT_NOW.search(sentence.group(0)):
+            if _elsewhere(sentence.group(0)):
                 continue
             n += 1
             pos = sentence.start()

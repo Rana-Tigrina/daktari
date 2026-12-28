@@ -4,10 +4,10 @@
 const Review = {
   start(result) {
     return result.conditions.map((x) => ({
-      suggested: x.codes[0], code: x.codes[0].code, title: x.codes[0].title,
+      suggested: x.codes[0], code: x.codes[0].code, title: x.codes[0].title, browser: x.codes[0].browser,
       decision: "open", check: x.check, words: x.evidence || x.words || "" }));
   },
-  set(row, c, decision) { row.code = c.code; row.title = c.title; row.decision = decision; },
+  set(row, c, decision) { row.code = c.code; row.title = c.title; row.browser = c.browser; row.decision = decision; },
   accept(row) { this.set(row, row.suggested, "accepted"); },
   change(row, c) { this.set(row, c, c.code === row.suggested.code ? "accepted" : "changed"); },
   reject(row) { this.set(row, row.suggested, "rejected"); },

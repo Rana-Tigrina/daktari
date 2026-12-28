@@ -40,6 +40,12 @@ test("a decision can be taken back, and the first suggestion returns", () => {
   assert.equal(rows[1].code, "FA25.0");
 });
 
+test("a changed code brings its own link", () => {
+  const rows = Review.start(found());
+  Review.change(rows[0], { ...code("5A11", "Type 2 diabetes mellitus"), browser: "https://icd.who.int/5A11" });
+  assert.equal(rows[0].browser, "https://icd.who.int/5A11");
+});
+
 test("changing to the suggested code is the same as accepting it", () => {
   const rows = Review.start(found());
   Review.change(rows[0], code("BA00.Z", "Essential hypertension, unspecified"));

@@ -31,7 +31,7 @@
       </div>
       <p class="examples">Try an example: <button type="button" data-ex="soap">SOAP note</button> <button type="button" data-ex="several">Three conditions</button> <button type="button" data-ex="scribe">Scribe transcript</button> <button type="button" data-ex="swahili">Swahili</button></p>
       <label class="switch"><input type="checkbox" id="ai" checked> <span><b>Use AI</b> <span id="aihint">Sends the note to Groq in the US. Turn it off to keep the note on this server.</span></span></label>
-      <div class="preview"><button type="button" class="linkish" id="show">See what the AI would receive</button><div id="sent" hidden></div></div>
+      <div class="preview"><button type="button" class="linkish" id="show" aria-expanded="false" aria-controls="sent">See what the AI would receive</button><div id="sent" hidden></div></div>
       <button class="go" id="go">Find codes</button>
       <p class="error" id="error" role="alert"></p>
     </form>
