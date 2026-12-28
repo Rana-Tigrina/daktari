@@ -1,6 +1,7 @@
 # Daktari
 
-Paste or upload a clinic note and get ICD-11 codes, with the WHO wording each one matched.
+Paste or upload a clinic note and get an ICD-11 code for every condition in it, with the words in
+the note that each code came from.
 *Daktari* is Swahili for doctor.
 
 It reads SOAP notes, shorthand and scribe transcripts, in English and in several other languages.
@@ -12,29 +13,44 @@ It runs with a free AI model when one is available, and on its own search engine
 
 Without AI, measured with `python scripts/evaluate.py`:
 
+**Notes with 2 to 4 conditions** (64 notes, 182 conditions, common outpatient problems, 8 languages):
+
+| Notes | Conditions found, with the right code | Codes given that are right |
+|---|---|---|
+| Practice half, 32: the rules were written with these | 85% (77 of 91) | 91% (77 of 85) |
+| **Unseen half, 32: only scored** | **71%** (65 of 91, likely 61% to 80%) | **75%** (65 of 87, likely 65% to 83%) |
+
+Before this, the app gave one main code, which found 24% of the conditions in the unseen half.
+
+**Notes labelled with one condition:**
+
 | Notes | First code right (likely range) | Right code in top 3 |
 |---|---|---|
-| Clinic notes, 60, English | 72% (59% to 81%) | 92% |
-| Synthetic v1, 114, 8 languages | 61% (52% to 70%) | 77% |
-| Synthetic v2, 125, 8 languages, held out | 58% (50% to 67%) | 74% |
-| **Fresh, 72, 8 languages, written last and never tuned on** | **39%** (28% to 50%) | **58%** |
+| Clinic notes, 60, English | 72% (59% to 81%) | 93% |
+| Synthetic v1, 114, 8 languages | 59% (50% to 67%) | 76% |
+| Synthetic v2, 125, 8 languages, held out | 58% (49% to 66%) | 74% |
+| **Fresh, 72, 8 languages, written last and never tuned on** | **39%** (28% to 50%) | **57%** |
 | Text with no illness in it, 60 | 95% correctly get no code | |
 
-The range is the 95% margin of error: on 125 notes, "58%" cannot be told apart from 50% or 67%.
-**Fresh is the fairest number.** It was written on 28 December 2026 by a model that had not seen this
-project, for randomly drawn codes, and it is hard on purpose: rare conditions, two notes in three
-not in English. Everyday clinic notes are nearer the first row.
+The range is the 95% margin of error: on 125 notes, "58%" cannot be told apart from 50% or 66%.
+**Fresh is the hard test**: rare conditions, drawn at random, two notes in three not in English.
+**The unseen half of the first table is the everyday test.** Both were written by an AI model, not by a
+clinic. `python scripts/coder_check.py make` prepares 50 of these notes for a trained coder to check.
 
 ### It knows when it is guessing
 
-The page says how sure the search is. On the 197 notes it was not fitted on (v2 and fresh):
+The page says how sure the search is of each condition. For the main one, on the 197 notes it was not
+fitted on (v2 and fresh):
 
-| The page says | How often | Exact code right |
-|---|---|---|
-| Likely right | 31% of notes | 84% (52 of 62) |
-| Check the exact type | 23% | 51% (23 of 45), right condition 80% |
-| Compare before using | 15% | 41% (12 of 29) |
-| Only a guess | 31% | 23% (14 of 61) |
+| The page says | Exact code right |
+|---|---|
+| Likely right | 83% (50 of 60) |
+| Check the exact type | 51% (19 of 37), right condition 84% |
+| Compare before using | 46% (11 of 24) |
+| Only a guess | 27% (15 of 56) |
+
+A condition from the note's own list says "Named in the note": right 37 of 46 times on the unseen
+everyday notes, but only 5 of 18 times on the rare ones. "Mentioned in passing": 16 of 25.
 
 GitHub reruns the tests and these numbers on every push (`.github/workflows/checks.yml`) and
 shows a red cross if a set loses more than two right answers.
@@ -55,10 +71,14 @@ shows how often "Both methods agree" is right. Add `--model openai/gpt-oss-120b`
    A small embedding model (IBM Granite, running on the same server) then adds a score for
    *meaning*, which catches conditions described in other words. If nothing in the text comes
    close to any WHO term, there is no code.
-2. **AI, one call.** Qwen 3.8 27B on Groq gets the note and 32 candidates and can only pick from
-   that list. It asks for a second search only when nothing fits.
-3. **Check.** The page says, in plain words, whether both methods gave the same answer. A quote is shown only if it is really
-   in the note.
+2. **Every condition.** Each clause of the note is looked up in the WHO terms. A clause names a
+   condition only if it holds *every* word of a term, close together. The assessment and "this is ..."
+   count most. Past illness, family history, questions, warnings and symptoms explained by a
+   diagnosis are left out ([daktari/conditions.py](daktari/conditions.py)).
+3. **AI, one call.** Qwen 3.8 27B on Groq gets the note and 32 to 56 candidates, lists every condition
+   and can only pick from that list. It asks for a second search only when nothing fits a condition.
+4. **Check.** For each condition the page says, in plain words, whether both methods gave the same
+   answer. A quote is shown only if it is really in the note.
 
 If the AI is slow, out of quota or switched off, the search answer is returned. If the AI says that
 nothing fits, the page says so.
@@ -109,5 +129,6 @@ For AI, copy `.env.example` to `.env` and paste your key after `GROQ_API_KEY=`. 
 | `scripts/` | evaluation, tuning, and how the data was made |
 
 Known gaps: Hindi and Swahili have no WHO translation here, so they rely on a small glossary and
-English loanwords. The Swahili glossary has not been checked by a clinician who speaks it.
+English loanwords. Neither glossary has been checked by a clinician who speaks the language. A
+condition described only in other words ("pressure is 158 over 98") is often missed without AI.
 The reasons behind each choice are in [DECISIONS.md](DECISIONS.md).

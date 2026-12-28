@@ -25,7 +25,7 @@ from daktari.llm import AIUnavailable, GroqCoder, NothingFits  # noqa: E402
 from daktari.redact import redact  # noqa: E402
 from daktari.service import category  # noqa: E402
 
-SETS = ["fresh", "synth_v2", "dev", "synth_v1_audited", "no_condition"]
+SETS = ["multi-held", "fresh", "synth_v2", "dev", "synth_v1_audited", "no_condition", "multi-tune"]
 
 
 def measure(ai: GroqCoder, rows: list[dict], name: str, out: Path, pause: float, log=print) -> bool:
@@ -35,10 +35,11 @@ def measure(ai: GroqCoder, rows: list[dict], name: str, out: Path, pause: float,
     for x in rows:
         if (name, x["id"]) in done:
             continue
-        base, sure = offline.answer(ai.mms, ai.r, x["text"])
-        used, t, error, found = ai.tokens, time.monotonic(), None, {}
+        search = offline.conditions(ai.mms, ai.r, x["text"])
+        base, sure = (search[0]["codes"], search[0]["level"]) if search else ([], "none")
+        used, t, error, found = ai.tokens, time.monotonic(), None, [{}]
         try:
-            found = ai.code(redact(x["text"]))
+            found = ai.code(redact(x["text"]))["conditions"]
         except NothingFits:
             error = "nothing fits"
         except AIUnavailable as e:
@@ -46,8 +47,9 @@ def measure(ai: GroqCoder, rows: list[dict], name: str, out: Path, pause: float,
                 log(f"Stopped at {name} {x['id']}: {e.reason} Run the same line again later.")
                 return False
             error = e.reason
-        row = {"set": name, "id": x["id"], "codes": found.get("codes", []), "search": base, "sure": sure,
-               "quoted": bool(found.get("evidence")), "error": error, "tokens": ai.tokens - used,
+        row = {"set": name, "id": x["id"], "codes": found[0].get("codes", []), "search": base, "sure": sure,
+               "all": [c["codes"][0] for c in found if c], "search_all": [c["codes"][0] for c in search],
+               "quoted": bool(found[0].get("evidence")), "error": error, "tokens": ai.tokens - used,
                "seconds": round(time.monotonic() - t, 2)}
         with open(out, "a", encoding="utf-8") as f:
             f.write(json.dumps(row) + "\n")
@@ -81,9 +83,15 @@ def report(results: list[dict], sets: dict[str, list[dict]]) -> str:
 
     for name in sets:
         rs = [r for r in results if r["set"] == name]
+        if rs and name.startswith("multi"):
+            for who, key in (("AI", "all"), ("search on the same notes", "search_all")):
+                ok = sum(len(gold[name, r["id"]] & set(r[key])) for r in rs)
+                want, said = sum(len(gold[name, r["id"]]) for r in rs), sum(len(set(r[key])) for r in rs)
+                lines.append(f"{f'{name}: {who}':44s} found {ok} of {want} conditions, {ok} of its {said} codes right")
+            continue
         show(f"{name}: AI", rs)
         show(f"{name}: search on the same notes", rs, "search")
-    real = [r for r in results if gold[r["set"], r["id"]]]
+    real = [r for r in results if gold[r["set"], r["id"]] and not r["set"].startswith("multi")]
     for name in sorted({label(r) for r in real}):
         show(f"when {name}", [r for r in real if label(r) == name])
     if results:

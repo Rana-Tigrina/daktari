@@ -4,6 +4,10 @@
     python scripts/evaluate.py --check            # fail if accuracy fell (what GitHub runs)
     python scripts/evaluate.py --save             # accept the current numbers as the new baseline
 
+multi holds notes with 2 to 4 conditions. For it, "found" is how many of the conditions got their
+right code, and "correct" is how many of the codes given are right. The rules were tuned on
+multi-tune; multi-held was only scored, so that is the number to quote.
+
 The range is the 95% margin of error: with 125 notes, 57% right means "between 48% and 65%".
 """
 from __future__ import annotations
@@ -19,7 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-SETS = ["dev", "synth_v1_audited", "synth_v2", "fresh", "no_condition"]
+SETS = ["dev", "synth_v1_audited", "synth_v2", "fresh", "no_condition", "multi-tune", "multi-held"]
 BASELINE = ROOT / "data" / "notes" / "baseline.json"
 _engine = {}
 
@@ -36,10 +40,13 @@ def interval(right: int, n: int, z: float = 1.96) -> tuple[float, float]:
 def score(rows: list[dict], out: list[dict]) -> dict:
     """first: the first code is right. listed: a right code is among the ones offered to the AI.
     sure: the page says "Likely right". For text with no condition, no code is the right answer."""
-    s = dict(notes=len(rows), first=0, top3=0, listed=0, no_code=0, sure=0, sure_right=0)
+    s = dict(notes=len(rows), first=0, top3=0, listed=0, no_code=0, sure=0, sure_right=0, right=0, said=0, gold=0)
     for x, o in zip(rows, out):
         gold, codes = set(x["gold"]), o["codes"]
         s["no_code"] += not codes
+        s["right"] += len(gold & set(o["all"]))
+        s["said"] += len(set(o["all"]))
+        s["gold"] += len(gold)
         if not gold:
             s["first"] += not codes
             s["top3"] += not codes
@@ -49,7 +56,8 @@ def score(rows: list[dict], out: list[dict]) -> dict:
             s["sure"] += 1
             s["sure_right"] += codes[0] in gold
         s["top3"] += bool(gold & set(codes[:3]))
-        s["listed"] += bool(gold & set(o["list"]))
+        # In multi every label is a condition of its own; elsewhere two labels mean "either is right".
+        s["listed"] += gold <= set(o["list"]) if "part" in x else bool(gold & set(o["list"]))
     return s
 
 
@@ -57,11 +65,14 @@ def dropped(now: dict, base: dict, slack: int = 2) -> list[str]:
     """Sets that lost more than `slack` right answers. The 8-bit model gives slightly different
     numbers on different processors, so one or two notes can move without any change in the code."""
     return [f"{name}: {k} {b[k]} -> {now[name][k]}" for name, b in base.items() if name in now
-            for k in ("first", "top3") if now[name][k] < b[k] - slack]
+            for k in ("first", "top3", "right") if k in b and now[name][k] < b[k] - slack]
 
 
 def load(name: str) -> list[dict]:
-    return [json.loads(x) for x in open(ROOT / f"data/notes/{name}.jsonl", encoding="utf-8")]
+    """"multi-held" is the held half of multi.jsonl."""
+    file, _, part = name.partition("-")
+    rows = [json.loads(x) for x in open(ROOT / f"data/notes/{file}.jsonl", encoding="utf-8")]
+    return [x for x in rows if x["part"] == part] if part else rows
 
 
 def _start(threads: int) -> None:
@@ -80,15 +91,22 @@ def _search(text: str) -> dict:
     from daktari import offline
     from daktari.llm import candidates
     m, r = _engine["mms"], _engine["r"]
-    codes, level = offline.answer(m, r, text)
-    return {"codes": codes, "level": level, "list": candidates(m, r, text)}
+    found = offline.conditions(m, r, text)
+    main = found[0] if found else {"codes": [], "level": "none"}
+    return {"codes": main["codes"], "level": main["level"], "all": [x["codes"][0] for x in found], "list": candidates(m, r, text)}
 
 
 def line(name: str, lang: str, s: dict) -> str:
     n = s["notes"]
+    if name.startswith("multi"):
+        (a, b), (c, d) = interval(s["right"], s["gold"]), interval(s["right"], s["said"])
+        return (f"{name:17s} {lang:11s} n={n:3d}  found {s['right']}/{s['gold']} {s['right'] / s['gold']:4.0%} ({a:.0%} to {b:.0%})"
+                f"  correct {s['right']}/{s['said']} {s['right'] / max(1, s['said']):4.0%} ({c:.0%} to {d:.0%})"
+                f"  main condition right {s['first'] / n:4.0%}  all on AI list {s['listed'] / n:4.0%}")
     lo, hi = interval(s["first"], n)
     return (f"{name:17s} {lang:11s} n={n:3d}  first {s['first'] / n:4.0%} ({lo:.0%} to {hi:.0%})  top-3 {s['top3'] / n:4.0%}"
-            f"  on AI list {s['listed'] / n:4.0%}  no code {s['no_code']:2d}  sure and right {s['sure_right']}/{s['sure']}")
+            f"  on AI list {s['listed'] / n:4.0%}  no code {s['no_code']:2d}  sure and right {s['sure_right']}/{s['sure']}"
+            f"  codes per note {s['said'] / n:.1f}")
 
 
 def main() -> None:

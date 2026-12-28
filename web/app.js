@@ -3,9 +3,10 @@ const $ = (id) => document.getElementById(id);
 const EXAMPLES = {
   soap: "S: 45F c/o burning on passing urine and frequency x3/7. No fever, no flank pain, no vaginal discharge.\nO: T 36.8, BP 124/78. Mild suprapubic tenderness, no renal angle tenderness.\nIx: Urinalysis leucocytes 3+, nitrites positive.\nA: Acute cystitis.\nP: Nitrofurantoin 100mg BD x5/7, fluids, review if fever.",
   scribe: "Doctor: What brings you in?\nPatient: My right ear has been painful for two days and I can't hear well from it.\nDoctor: Any discharge, or swimming recently?\nPatient: No swimming. I had a cold last week.\nDoctor: The eardrum is red and bulging. This is an acute middle ear infection, acute otitis media. I'll give you amoxicillin and something for the pain.",
+  several: "71F, blood pressure and knee review.\nS: Right knee pain on stairs, worse this month. Heartburn most nights since stopping omeprazole. No chest pain, no weight loss.\nO: BP 158/92, repeat 154/90. Knee crepitus, no effusion.\nA/P:\n1. Hypertension, above target. Losartan 50 to 100 mg, bloods in 2 weeks.\n2. Knee osteoarthritis. Exercises, diclofenac gel.\n3. Reflux disease. Restart omeprazole 20 mg.",
   swahili: "Mgonjwa wa miaka 30 ana homa, kikohozi cha wiki tatu, kutokwa jasho usiku na kupungua uzito. Makohozi: AFB positive.\nUtambuzi: kifua kikuu cha mapafu.\nMpango: kuanza dawa za TB, kupima VVU.",
 };
-const CHECK = { agree: "Both methods agree", detail: "Check the exact type", review: "Check this one carefully", high: "Likely right", type: "Check the exact type", medium: "Compare before using", low: "Only a guess", none: "No code for this text" };
+const CHECK = { agree: "Both methods agree", detail: "Check the exact type", review: "Check this one carefully", high: "Likely right", type: "Check the exact type", medium: "Compare before using", low: "Only a guess", named: "Named in the note", mentioned: "Mentioned in passing", left_out: "The AI did not list this", none: "No code for this text" };
 
 function el(tag, props = {}, ...kids) {
   const n = Object.assign(document.createElement(tag), props);
@@ -24,27 +25,35 @@ function copyButton(code) {
 }
 const link = (c, text) => el("a", { href: c.browser, target: "_blank", rel: "noopener noreferrer", textContent: text });
 
-function render(r) {
-  const box = $("result");
-  const notice = r.notice ? el("p", { className: "notice", textContent: r.codes.length ? `${r.notice} This answer was made without AI.` : r.notice }) : null;
-  const check = el("p", { className: `check ${r.check}` }, el("b", { textContent: CHECK[r.check] }), r.codes.length ? null : r.why);
-  if (!r.codes.length) { box.replaceChildren(check, ...(notice ? [notice] : [])); return; }
-  const advice = el("div", { className: "others" }, el("h2", { textContent: "Before you use this code" }), el("p", { className: "advice", textContent: r.why }));
-  const [top, ...rest] = r.codes;
+// One condition: its code, how far to trust it, the words behind it, and what else it could be.
+function card(x, cut) {
+  const [top, ...rest] = x.codes;
   const facts = el("dl");
   const fact = (k, v) => facts.append(el("dt", { textContent: k }), el("dd", {}, v));
-  if (r.evidence) fact("From the note", el("mark", { textContent: r.evidence }));
-  if (r.diagnosis) fact("Condition the AI found", r.diagnosis);
+  if (x.evidence || x.words) fact("From the note", el("mark", { textContent: x.evidence || x.words }));
+  if (x.diagnosis) fact("Condition the AI found", x.diagnosis);
   if (top.matched) fact("Matching WHO term", top.matched);
-  if (r.cut) fact("Long note", "The AI read its start, its end and the stated diagnosis, not all of it.");
+  if (cut) fact("Long note", "The AI read its start, its end and the stated diagnosis, not all of it.");
   fact("Reference", link(top, "Open in the WHO browser"));
-  const others = rest.length ? el("div", { className: "others" }, el("h2", { textContent: "Other possibilities" }),
+  const others = rest.length ? el("details", {}, el("summary", { textContent: "Other possibilities" }),
     el("ul", {}, ...rest.map((c) => el("li", {}, el("b", { textContent: c.code }), link(c, c.title), copyButton(c.code))))) : null;
-  box.replaceChildren(...[
+  const n = el("section", { className: "condition" },
     el("div", { className: "top" }, el("div", { className: "code", textContent: top.code }), copyButton(top.code)),
-    el("p", { className: "title", textContent: top.title }),
+    el("h3", { className: "title", textContent: top.title }),
     top.path.length ? el("p", { className: "path", textContent: top.path.join(" › ") }) : null,
-    check, facts, others, advice, notice].filter(Boolean));
+    el("p", { className: `check ${x.check}` }, el("b", { textContent: CHECK[x.check] }), x.why), facts, others);
+  n.setAttribute("aria-label", `${top.code} ${top.title}`);
+  return n;
+}
+
+function render(r) {
+  const box = $("result"), n = r.conditions.length;
+  const notice = r.notice ? el("p", { className: "notice", textContent: n ? `${r.notice} This answer was made without AI.` : r.notice }) : null;
+  if (!n) { box.replaceChildren(...[el("p", { className: "check none" }, el("b", { textContent: CHECK.none }), r.why), notice].filter(Boolean)); return; }
+  const cards = r.conditions.map((x, i) => card(x, r.cut && !i));
+  if (n === 1) cards[0].querySelector("details")?.setAttribute("open", "");
+  box.classList.toggle("several", n > 1);
+  box.replaceChildren(...[el("h2", { textContent: n > 1 ? `${n} conditions, main one first` : "1 condition" }), ...cards, notice].filter(Boolean));
 }
 
 async function api(path, options) {

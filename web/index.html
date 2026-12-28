@@ -29,7 +29,7 @@
           <span class="count" id="count"></span>
         </div>
       </div>
-      <p class="examples">Try an example: <button type="button" data-ex="soap">SOAP note</button> <button type="button" data-ex="scribe">Scribe transcript</button> <button type="button" data-ex="swahili">Swahili</button></p>
+      <p class="examples">Try an example: <button type="button" data-ex="soap">SOAP note</button> <button type="button" data-ex="several">Three conditions</button> <button type="button" data-ex="scribe">Scribe transcript</button> <button type="button" data-ex="swahili">Swahili</button></p>
       <label class="switch"><input type="checkbox" id="ai" checked> <span><b>Use AI</b> <span id="aihint">Sends the note to Groq in the US. Turn it off to keep the note on this server.</span></span></label>
       <div class="preview"><button type="button" class="linkish" id="show">See what the AI would receive</button><div id="sent" hidden></div></div>
       <button class="go" id="go">Find codes</button>
@@ -37,7 +37,7 @@
     </form>
   </section>
   <section class="result" id="result" aria-live="polite" aria-label="Codes">
-    <div class="empty"><p>Codes appear here, best match first, with the WHO wording each one matched.</p></div>
+    <div class="empty"><p>Each condition in the note appears here with its code and the words it came from.</p></div>
   </section>
 </main>
 <footer>

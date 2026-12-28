@@ -36,12 +36,14 @@ _CUE = [
     "hakuna", r"pas d(?:e\b|['’])", "aucune?", r"sans(?! (?:traitement|amelioration)\b)", "absence de",
     r"sin(?! (?:tratamiento|mejoria)\b)", "ausencia de", r"nao(?! (?:melhor|dorm|control|consegu))", r"sem(?! (?:tratamento|melhora)\b)",
     r"kein(?:e|en|er|em|es)?(?! besserung\b)", "ohne", r"nicht(?! (?:besser|kontrolliert|bekannt|schlaf))",
+    r"(?:isn|wasn)['’]t(?! (?:real|working|helping|better|sure|controlled|improving|settling|healing)\b)",
     "و?لا يوجد", "و?لا توجد", "و?بدون", "و?ليس", "बिना",
 ]
 _DENY = ["denies", "denied", "denying", "nie", "niega", "nega", "verneint", "و?ينفي", "و?تنفي", "و?نفى"]
 _CUES, _CUES_PT = _rx(_NO, *_CUE, *_DENY), _rx(*_CUE, *_DENY)
 _DENIES = _rx(*_DENY)
-_AFTER = _rx("(?:is |was |has been |have been |were )?(?:ruled out|excluded|unlikely)", "descartad[oa]s?", "ausgeschlossen",
+_AFTER = _rx("(?:is |was |has been |have been |were )?(?:ruled out|excluded|unlikely)", r"(?:tests?|smears?|screen|rdt|swab|culture) (?:is |was |were |came back )?neg(?:ative)?", r"का (?:टेस्ट|जाँच|जांच) नेगेटिव",
+             "descartad[oa]s?", "ausgeschlossen",
              "exclue?s?", "ecartee?s?", r"नहीं(?! (?:हो|पा|आ|रह))", r"नही(?! (?:हो|पा|आ|रह))")
 _OR = _rx("or", "nor", "ou", "ni", "oder", "o", "au", "أو", "ولا", "या")
 _TURN = _rx("but", "however", "has", "reports?", "presents?", "complains?", "pero", "aber", "lakini", "لكن", "लेकिन", "tiene", "hat")
@@ -52,7 +54,7 @@ _PORTUGUESE = set("nao uma com ha dor febre ao pela pelo foi muito tosse joelho 
 _SENTENCE = re.compile(r"([;:!?।؟]|\.(?!\d))")
 _SPEAKER = re.compile(r"\s*[^\W\d_]+\s*:")
 _SAYS_NO = re.compile(r"\s*[^\W\d_]+\s*:\s*" + _rx("no", "nope", "none", "non", "nein", "nao", "hapana", "नहीं", "जी नहीं", "لا").pattern)
-_QUESTION = re.compile(r"[^.!?؟:]*[?؟]")
+_QUESTION = re.compile(r"(?:^|(?<=[.!?؟:]))[^.!?؟:]*+[?؟]")
 
 
 def _answered_no(text: str) -> str:
