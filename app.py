@@ -84,20 +84,31 @@ async def extract(request: Request):
         raise Reject(422, str(e)) from e
 
 
-@app.post("/api/code")
-async def code(request: Request):
-
+async def read_note(request: Request) -> tuple[str, str, dict]:
     who, body = await admit(request, MAX_NOTE * 8)
     try:
         data = json.loads(body)
-        text, use_ai = data["text"], data.get("ai", False) is True
-    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        text = data["text"]
+    except (ValueError, KeyError, TypeError) as e:
         raise Reject(400, "Send JSON with a text field.") from e
     if not isinstance(text, str) or len(text.strip()) < MIN_NOTE:
         raise Reject(422, "That note is too short to code. Add the diagnosis or main complaint.")
     if len(text) > MAX_NOTE:
         raise Reject(413, f"Notes can be up to {MAX_NOTE:,} characters. Send one visit at a time.")
-    return await run_in_threadpool(service.code, text, use_ai, who, guard)
+    return who, text, data
+
+
+@app.post("/api/preview")
+async def preview(request: Request):
+    """What the AI company would receive for this note. Nothing is sent to it here."""
+    _, text, _ = await read_note(request)
+    return {"text": await run_in_threadpool(service.for_ai, text)}
+
+
+@app.post("/api/code")
+async def code(request: Request):
+    who, text, data = await read_note(request)
+    return await run_in_threadpool(service.code, text, data.get("ai", False) is True, who, guard)
 
 
 app.mount("/", StaticFiles(directory=Path(__file__).parent / "web", html=True))
