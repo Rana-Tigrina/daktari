@@ -129,3 +129,36 @@ def test_a_second_diagnosis_of_the_same_kind_stays(client, monkeypatch):
     text = "A: Hypertension, above target.\nS: Also the leg is swollen, clot in the calf vein on the scan."
     clot = one(["BD71.4"], evidence="clot in the calf vein on the scan", diagnosis="Deep vein thrombosis")
     assert set(coded(client, monkeypatch, text, BP, clot)) == {"BA00.Z", "BD71.4"}
+
+
+SWAHILI = ("Mgonjwa wa miaka 30 ana homa, kikohozi cha wiki tatu, kutokwa jasho usiku na kupungua uzito. Makohozi: AFB positive.\n"
+           "Utambuzi: kifua kikuu cha mapafu.\nMpango: kuanza dawa za TB, kupima VVU.")
+TB = one(["1B10.0"], evidence="Makohozi: AFB positive. Utambuzi: kifua kikuu cha mapafu", diagnosis="Pulmonary tuberculosis")
+
+
+def test_a_test_that_is_only_planned_is_no_diagnosis(client, monkeypatch):
+    """ "kupima VVU" is "test for HIV". The real AI made it HIV disease."""
+    assert json.dumps(SWAHILI)[1:-1] in PAGE
+    hiv = one(["1C60.Z"], evidence="kupima VVU", diagnosis="HIV disease associated with tuberculosis")
+    assert set(coded(client, monkeypatch, SWAHILI, TB, hiv)) == {"1B10.0"}
+
+
+@pytest.mark.parametrize("quote", ["HIV test today", "screen for diabetes", "test for malaria sent", "एचआईवी जांच", "dépistage du VIH",
+                                   "prueba de VIH", "rastreio de HIV", "فحص الملاريا", "HIV-Test geplant", "flu jab given",
+                                   "Father had a heart attack"])
+def test_planned_tests_vaccines_and_relatives_in_any_language(client, monkeypatch, quote):
+    extra = one(["1C62.Z"], evidence=quote, diagnosis="Something the note only names")
+    assert set(coded(client, monkeypatch, f"A: Hypertension, above target.\nP: Losartan. {quote}.", BP, extra)) == {"BA00.Z"}
+
+
+@pytest.mark.parametrize("quote", ["The hearing test shows a loss on both sides", "tested positive for the virus", "एचआईवी जांच पॉजिटिव",
+                                   "VVU positive", "Low mood for weeks, blood tests sent", "Normal pressure hydrocephalus on the scan"])
+def test_a_result_of_a_test_does_count(client, monkeypatch, quote):
+    extra = one(["1C62.Z"], evidence=quote, diagnosis="Something the note does say")
+    assert "1C62.Z" in coded(client, monkeypatch, f"A: Hypertension, above target.\nO: {quote}.", BP, extra)
+
+
+@pytest.mark.parametrize("text,absent", [("Utambuzi: malaria.\nMpango: dawa za malaria, kupima VVU.", "1C62"),
+                                         ("निदान: मलेरिया.\nयोजना: एचआईवी जांच.", "1C62")])
+def test_the_search_skips_planned_tests_in_other_languages(client, text, absent):
+    assert not any(x["codes"][0]["code"].startswith(absent) for x in post(client, text).json()["conditions"])

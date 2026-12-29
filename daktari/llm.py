@@ -18,7 +18,7 @@ import httpx
 from .mms import MMS
 from .offline import conditions, finder, rank
 from .retrieve import Retriever, load_synonyms
-from .conditions import SYMPTOMS, stated_words
+from .conditions import SYMPTOMS, not_the_patients, stated_words
 from .text import _ASSESS, _INLINE_DX, _SPOKEN_DX, clean, drop_negated, tokens
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
@@ -222,11 +222,11 @@ class GroqCoder:
 
     def _supported(self, found: list[dict], text: str) -> list[dict]:
         """Without what the AI added on its own and the note does not bear out: a condition with no
-        words in the note, a symptom noted beside its diagnosis, a finding "without diagnosis of" one
+        words in the note or only the name of a planned test, a symptom noted beside its diagnosis, a finding "without diagnosis of" one
         that is listed. What the search also found stays, and so does an answer that stands alone."""
         code = {id(x): self.mms.by_code[x["codes"][0]] for x in found}
         searched = {c.split(".")[0] for x in conditions(self.mms, self.r, text) for c in x["codes"][:1]}
-        shown = [x for x in found if x["evidence"] or x["codes"][0].split(".")[0] in searched]
+        shown = [x for x in found if x["codes"][0].split(".")[0] in searched or x["evidence"] and not not_the_patients(x["evidence"])]
         diagnoses = [x for x in shown if code[id(x)]["chapter"] != SYMPTOMS and not _COMPLAINT.search(code[id(x)]["title"])]
         named = " ".join(code[id(x)]["title"].lower() for x in diagnoses)
         organs = {code[id(x)]["chapter"] for x in diagnoses} | {SYMPTOMS}

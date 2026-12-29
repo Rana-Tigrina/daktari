@@ -44,6 +44,10 @@ _YEAR, _STILL = re.compile(r"\bin (?:19|20)\d\d\b"), re.compile(r"\b(?:diagnos\w
 _ONLY_NAMED = re.compile(r"\b(?:jabs?|vaccin\w*|risk|screen\w*|worried|scared|afraid|to prevent|in case|if|si|signs?|"
                          r"suspected|suspicion|possible|possibly|counsell?\w*|"
                          r"test\w*|serolog\w*|neg|negative|normal\w*|no known|referral|ni \d+|gota (?:espessa|gruesa))\b|डर")
+# A test or a vaccine names an illness without saying that the patient has it, unless a result follows.
+_PLANNED = re.compile(r"\b(?:tests?|testing|screen\w*|jabs?|vaccin\w*|immuni[sz]\w*|kupima|apimwe|apime|chanjo|d[eé]pist\w*|pruebas?|cribado|vacuna\w*|"
+                      r"rastrei\w*|teste|vacina\w*|impf\w*)\b|जा[ंँ]च|टेस्ट|टीका|فحص|تحليل|لقاح|تطعيم")
+_RESULT = re.compile(r"\d|\bpositi|\b(?:tested|shows?|showed|showing|confirm\w*|reveal\w*|detected|reactive|abnormal|raised|failed|chanya)\b|पॉजिटिव|सकारात्मक|ايجابي|إيجابي")
 # "This looks like gastroenteritis, since his cousin had it too": still the diagnosis.
 _VERDICT = re.compile(r"\b(?:this is|this looks like|my assessment|consistent with|i think|diagnosis is)\b|" + rf"^\W*{_LABEL_A}\s*:")
 _UNSURE = re.compile(r"^\W*(?:\w+\s*:\s*)?(?:\?|(?:suspected|possible|possibly|query)\b)")
@@ -69,6 +73,16 @@ def _elsewhere(sentence: str) -> bool:
     """Is this sentence (folded) about the past, a relative or a warning, not about today's patient?"""
     sentence = re.sub(r"\([^)]*\)", " ", sentence)       # "deafness, likely genetic (family hx)" is about the patient
     return bool(_NOT_NOW.search(sentence) or _YEAR.search(sentence) and not _STILL.search(sentence))
+
+
+def only_planned(clause: str) -> bool:
+    return bool(_PLANNED.search(clause)) and not _RESULT.search(clause)
+
+
+def not_the_patients(quote: str) -> bool:
+    """Do these words of the note only plan a test, or speak of the past, a relative or a warning?"""
+    said = clean(quote)
+    return _elsewhere(fold(said)) or all(only_planned(c) or only_planned(fold(c)) for c in _CLAUSE.split(said) if c.strip())
 
 
 def about_today(text: str, sure: bool) -> str:
@@ -117,7 +131,7 @@ def clauses(text: str) -> list[tuple[str, bool, int]]:
             for c in _CLAUSE.split(sentence.group(0)):
                 at = part.find(c, pos)
                 pos = at + len(c)
-                if c.strip() and not _ONLY_NAMED.search(c):
+                if c.strip() and not _ONLY_NAMED.search(c) and not only_planned(c):
                     out.append((c, stated or any(a < pos and at < b for a, b in spoken)
                                 or any(a < start + pos and start + at < b for a, b in heads), n))
     return out
