@@ -159,3 +159,18 @@ can be switched off, which keeps the note on this server.
 - **Suspected is not confirmed.** "Suspected DVT" beside a stated condition gets no code. Alone in a note it
   still does, because the coder then has nothing else to go on.
 - **What it teaches:** scores say how often the app is right, not how badly it is wrong. Both are needed.
+
+## D13. The AI must show words for what it adds (29 December 2026)
+- **What went wrong:** on the live page the AI added acute pyelonephritis to a plain cystitis note, with no words
+  to support it, and coded heartburn beside reflux disease and "raised reading without diagnosis of hypertension"
+  beside hypertension. The instructions already forbid all three, so instructions alone are not enough.
+- **The rule, in code.** A condition that only the AI found is dropped when it has no words in the note, when it
+  is a symptom noted outside the assessment beside a diagnosis, or when its own title says "without diagnosis of"
+  a condition that is listed. What the search also found stays.
+- **What is not dropped:** a symptom in the assessment, a second complaint in a conversation (no part of it is
+  marked as the assessment), and an answer that stands alone, which is shown as "Check this one carefully".
+- **The price:** none of the 182 labelled conditions in the notes with several conditions would be lost to the
+  symptom rule. The rule on missing words cannot be measured without the real AI: a right condition with a badly copied
+  quote is lost, and the coder has to add it.
+- **One message was wrong.** A card could show the note's words and still say there were none. When the
+  search found the same code in the note's own words, that now counts as support.

@@ -49,7 +49,7 @@ def measure(ai: GroqCoder, rows: list[dict], name: str, out: Path, pause: float,
             return False
         row = {"set": name, "id": x["id"], "codes": found[0].get("codes", []), "search": base, "sure": sure,
                "all": [c["codes"][0] for c in found if c], "search_all": [c["codes"][0] for c in search],
-               "quoted": bool(found[0].get("evidence")), "error": error, "tokens": ai.tokens - used,
+               "quoted": bool(found[0].get("evidence") or any(c["words"] for c in search if c["codes"][:1] == found[0].get("codes", [])[:1])), "error": error, "tokens": ai.tokens - used,
                "seconds": round(time.monotonic() - t, 2)}
         with open(out, "a", encoding="utf-8") as f:
             f.write(json.dumps(row) + "\n")

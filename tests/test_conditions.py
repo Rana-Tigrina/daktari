@@ -110,7 +110,8 @@ def test_a_condition_the_ai_left_out_is_shown_and_marked(client, monkeypatch):
 def test_only_the_condition_without_a_code_is_asked_again(client, monkeypatch):
     seen = []
     lost = one([], fits=False, diagnosis="Tension-type headache", evidence="")
-    monkeypatch.setattr(svc, "ai", fake([visit(GOUT, lost), visit(one(["8A81.Z"], diagnosis="Tension-type headache"))], seen))
+    monkeypatch.setattr(svc, "ai", fake([visit(GOUT, lost), visit(one(["8A81.Z"], diagnosis="Tension-type headache",
+                                                                        evidence="a tight band round the head"))], seen))
     r = post(client, "A: Gout. Also a tight band round the head most days.", ai=True).json()
     assert [x["codes"][0]["code"] for x in r["conditions"]][:2] == ["FA25.2Z", "8A81.Z"] and len(seen) == 2
 

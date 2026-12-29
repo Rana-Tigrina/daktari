@@ -123,6 +123,15 @@ def clauses(text: str) -> list[tuple[str, bool, int]]:
     return out
 
 
+def stated_words(text: str) -> set[str]:
+    """The words of the note's assessment. Empty if no part of the note is marked as one: in a
+    conversation, a complaint outside "this is gout" may well be the second reason for the visit."""
+    body = clean(text)
+    if not any(m.group("a") for m in _HEAD.finditer(body)):
+        return set()
+    return {t for c, stated, _ in clauses(body) if stated for t in tokens(c)}
+
+
 class Finder:
     def __init__(self, mms: MMS, r: Retriever):
         self.mms, self.r = mms, r

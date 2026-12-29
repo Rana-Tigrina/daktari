@@ -18,6 +18,7 @@ import httpx
 from .mms import MMS
 from .offline import conditions, finder, rank
 from .retrieve import Retriever, load_synonyms
+from .conditions import SYMPTOMS, stated_words
 from .text import _ASSESS, _INLINE_DX, _SPOKEN_DX, clean, drop_negated, tokens
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
@@ -35,7 +36,7 @@ Rules:
 2. Choose only codes from the candidate list. Be as specific as the note supports and no more: do not infer a cause, stage, site or type it does not state. If that detail is missing, choose the "unspecified" code of the same category. Test results and findings in the note do count as stated.
 3. Prefer a diagnosis over a symptom when a diagnosis is made. Use pregnancy codes when the condition occurs in pregnancy. Avoid "other specified" codes.
 4. Codes 2 and 3 of a condition are the next most likely alternatives for that same condition.
-Return JSON with conditions, each with: diagnosis (in English ICD wording), other_names (1-2 English synonyms), fits (false if no candidate describes this condition), codes (up to 3, best first), evidence (at most 20 words copied exactly from the note, in its own language, that support the first code)."""
+Return JSON with conditions, each with: diagnosis (in English ICD wording), other_names (1-2 English synonyms), fits (false if no candidate describes this condition), codes (up to 3, best first), evidence (at most 20 words copied exactly from the note, in its own language, that support the first code). List no condition you cannot quote words for."""
 
 _CONDITION = {
     "type": "object", "additionalProperties": False,
@@ -92,7 +93,11 @@ def _squash(s: str) -> str:
 
 def evidence_found(evidence: str, text: str, names_it: bool = False) -> bool:
     """True only when the quote really is in the note, is long enough to mean something, and is
-    not something the note denies ("chest pain" out of "no chest pain")."""
+    not something the note denies ("chest pain" out of "no chest pain"). A quote joined from two
+    places with dots counts when every part of it does."""
+    parts = [p for p in re.split(r"\s*(?:\[?\.{3}\]?|…)\s*", evidence) if p.strip()]
+    if len(parts) > 1:
+        return all(evidence_found(p, text, names_it) for p in parts)
     e = _squash(evidence).strip(" .,;:")
     if len(e.split()) < 2 and len(e) < 8 and not (e and names_it):    # "HTN" is short, but it is a condition
         return False
@@ -208,7 +213,27 @@ class GroqCoder:
         found = [{k: x[k] for k in ("codes", "diagnosis", "evidence")} for x in found if x["fits"]]
         if not found:
             raise NothingFits()
+        found = self._supported(found, text)
         return {"conditions": found[:MAX_CONDITIONS]}
+
+    def _supported(self, found: list[dict], text: str) -> list[dict]:
+        """Without what the AI added on its own and the note does not bear out: a condition with no
+        words in the note, a symptom noted beside the diagnoses, a finding "without diagnosis of" one
+        that is listed. What the search also found stays, and so does an answer that stands alone."""
+        searched = {c.split(".")[0] for x in conditions(self.mms, self.r, text) for c in x["codes"][:1]}
+        chapter = {x["codes"][0]: self.mms.by_code[x["codes"][0]]["chapter"] for x in found}
+        shown = [x for x in found if x["evidence"] or x["codes"][0].split(".")[0] in searched]
+        named = " ".join(self.mms.title(x["codes"][0]).lower() for x in shown if chapter[x["codes"][0]] != SYMPTOMS)
+        stated = stated_words(text)
+
+        def explained(x: dict) -> bool:
+            code = x["codes"][0]
+            if not named or chapter[code] != SYMPTOMS or code.split(".")[0] in searched:
+                return False
+            ruled_by = re.search(r"without diagnosis of (\w+)", self.mms.title(code).lower())
+            words = set(tokens(x["evidence"]))
+            return bool(ruled_by and ruled_by.group(1) in named or stated and len(words & stated) * 2 <= len(words))
+        return [x for x in shown if not explained(x)] or found
 
     def _read(self, out: dict, cands: list[str], text: str) -> list[dict]:
         """The AI's conditions with only real, offered codes and quotes that are in the note."""

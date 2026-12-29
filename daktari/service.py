@@ -105,10 +105,10 @@ class Service:
                 or next((s for s in search if category(s["codes"][0]) == category(codes[0])), None)
                 or (search[0] if main and search else None))
         base = twin["codes"] if twin else []
-        check, why = self._check(codes, base, bool(x["evidence"]))
+        words = x["evidence"] or (twin["words"] if twin and twin["codes"][0] == codes[0] else "")
+        check, why = self._check(codes, base, bool(words))
         return {"codes": list(dict.fromkeys(codes + base))[:3], "check": check, "why": why,
-                "words": x["evidence"] or (twin["words"] if twin and twin["codes"][0] == codes[0] else ""),
-                "diagnosis": x["diagnosis"], "evidence": x["evidence"]}
+                "words": words, "diagnosis": x["diagnosis"], "evidence": x["evidence"]}
 
     def _check(self, codes: list[str], base: list[str], quoted: bool) -> tuple[str, str]:
         """How much checking an AI code needs, in words for someone who has never heard of the
