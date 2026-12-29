@@ -38,6 +38,10 @@ Rules:
 4. Codes 2 and 3 of a condition are the next most likely alternatives for that same condition.
 Return JSON with conditions, each with: diagnosis (in English ICD wording), other_names (1-2 English synonyms), fits (false if no candidate describes this condition), codes (up to 3, best first), evidence (at most 20 words copied exactly from the note, in its own language, that support the first code). List no condition you cannot quote words for."""
 
+# WHO files a few plain complaints with the diseases of that organ, not with the symptoms.
+_COMPLAINT = re.compile(r"\b(?:ot|my|metatars)algia$|^(?!functional).*\bpain\b(?!.*disorder)|^pruritus", re.I)
+_SPEAKER = re.compile(r"^[ \t]*([^\W\d]+(?: [^\W\d]+)?)[ \t]*:", re.M)
+
 _CONDITION = {
     "type": "object", "additionalProperties": False,
     "required": ["diagnosis", "other_names", "fits", "codes", "evidence"],
@@ -218,21 +222,27 @@ class GroqCoder:
 
     def _supported(self, found: list[dict], text: str) -> list[dict]:
         """Without what the AI added on its own and the note does not bear out: a condition with no
-        words in the note, a symptom noted beside the diagnoses, a finding "without diagnosis of" one
+        words in the note, a symptom noted beside its diagnosis, a finding "without diagnosis of" one
         that is listed. What the search also found stays, and so does an answer that stands alone."""
+        code = {id(x): self.mms.by_code[x["codes"][0]] for x in found}
         searched = {c.split(".")[0] for x in conditions(self.mms, self.r, text) for c in x["codes"][:1]}
-        chapter = {x["codes"][0]: self.mms.by_code[x["codes"][0]]["chapter"] for x in found}
         shown = [x for x in found if x["evidence"] or x["codes"][0].split(".")[0] in searched]
-        named = " ".join(self.mms.title(x["codes"][0]).lower() for x in shown if chapter[x["codes"][0]] != SYMPTOMS)
-        stated = stated_words(text)
+        diagnoses = [x for x in shown if code[id(x)]["chapter"] != SYMPTOMS and not _COMPLAINT.search(code[id(x)]["title"])]
+        named = " ".join(code[id(x)]["title"].lower() for x in diagnoses)
+        organs = {code[id(x)]["chapter"] for x in diagnoses} | {SYMPTOMS}
+        stated, note = stated_words(text), _squash(text)
+        speakers = _SPEAKER.findall(text)
+        # In a conversation, what is said before the first diagnosis is what led to it.
+        first = min((note.find(_squash(x["evidence"])) for x in diagnoses if x["evidence"]), default=0) if len(set(speakers)) < len(speakers) else 0
 
         def explained(x: dict) -> bool:
-            code = x["codes"][0]
-            if not named or chapter[code] != SYMPTOMS or code.split(".")[0] in searched:
+            c = code[id(x)]
+            if not diagnoses or x in diagnoses or c["chapter"] not in organs or x["codes"][0].split(".")[0] in searched:
                 return False
-            ruled_by = re.search(r"without diagnosis of (\w+)", self.mms.title(code).lower())
+            ruled_by = re.search(r"without diagnosis of (\w+)", c["title"].lower())
             words = set(tokens(x["evidence"]))
-            return bool(ruled_by and ruled_by.group(1) in named or stated and len(words & stated) * 2 <= len(words))
+            return bool(ruled_by and ruled_by.group(1) in named or stated and len(words & stated) * 2 <= len(words)
+                        or 0 <= note.find(_squash(x["evidence"])) < first)
         return [x for x in shown if not explained(x)] or found
 
     def _read(self, out: dict, cands: list[str], text: str) -> list[dict]:

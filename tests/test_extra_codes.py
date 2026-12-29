@@ -102,3 +102,30 @@ def test_a_second_complaint_in_a_conversation_stays(client, monkeypatch):
     gout = one(["FA25.2Z"], evidence="This is gout", diagnosis="Gout")
     spins = one(["MB48.0Z"], evidence="The room spins when I turn over in bed", diagnosis="Vertigo")
     assert set(coded(client, monkeypatch, talk, gout, spins)) == {"FA25.2Z", "MB48.0Z"}
+
+
+EAR = ("Doctor: What brings you in?\nPatient: My right ear has been painful for two days and I can't hear well from it.\n"
+       "Doctor: Any discharge, or swimming recently?\nPatient: No swimming. I had a cold last week.\n"
+       "Doctor: The eardrum is red and bulging. This is an acute middle ear infection, acute otitis media. "
+       "I'll give you amoxicillin and something for the pain.")
+OTITIS = one(["AB00"], evidence="This is an acute middle ear infection, acute otitis media", diagnosis="Acute otitis media")
+
+
+@pytest.mark.parametrize("code,quote", [("AB70.2", "My right ear has been painful for two days"),      # WHO keeps ear pain with the ear diseases
+                                        ("MG30.Z", "painful for two days")])
+def test_a_complaint_the_doctor_then_explains_is_dropped(client, monkeypatch, code, quote):
+    assert json.dumps(EAR)[1:-1] in PAGE
+    assert set(coded(client, monkeypatch, EAR, OTITIS, one([code], evidence=quote, diagnosis="Pain"))) == {"AB00"}
+
+
+def test_pain_elsewhere_in_the_body_is_not_explained_away(client, monkeypatch):
+    """Not a symptom code of the ear, so an ear infection says nothing about it."""
+    limb = one(["FB56.4"], evidence="My left calf has been painful too", diagnosis="Pain in limb")
+    note = EAR.replace("Doctor: Any", "Patient: My left calf has been painful too.\nDoctor: Any")
+    assert set(coded(client, monkeypatch, note, OTITIS, limb)) == {"AB00", "FB56.4"}
+
+
+def test_a_second_diagnosis_of_the_same_kind_stays(client, monkeypatch):
+    text = "A: Hypertension, above target.\nS: Also the leg is swollen, clot in the calf vein on the scan."
+    clot = one(["BD71.4"], evidence="clot in the calf vein on the scan", diagnosis="Deep vein thrombosis")
+    assert set(coded(client, monkeypatch, text, BP, clot)) == {"BA00.Z", "BD71.4"}
